@@ -227,6 +227,52 @@ test "a new filter shows its rows in data order until the next sort" {
     assert rows(t, 1u32) == [2u32, 1u32, 0u32]
 }
 
+test "none, some or all rows pass, as many as the count says, sorted or not" {
+    let t = new_table(5u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 1.0, 5.0, 2.0, 4.0], []) == 5
+    assert mark_set(mut t, 0u32, [0u8, 0u8, 0u8, 0u8, 0u8], 0u32) == 0
+    // Any byte but 0 lets a row pass.
+    assert mark_set(mut t, 1u32, [0u8, 255u8, 0u8, 1u8, 2u8], 0u32) == 0
+    assert mark_set(mut t, 2u32, [1u8, 1u8, 1u8, 1u8, 1u8], 0u32) == 0
+    assert mark_set(mut t, 3u32, [1u8, 0u8, 0u8, 0u8, 0u8], 0u32) == 0
+    // Each filter comes after one that let another number of rows pass.
+    for turn: u32 in 0u32..2u32 {
+        assert filter(mut t, [2u32]) == 5
+        assert rows(t, 0u32) == [0u32, 1u32, 2u32, 3u32, 4u32]
+        assert sort(mut t, [0u32], [turn]) == 5
+        assert rows(t, 1u32) == (if turn == 0u32 { [1u32, 3u32, 0u32, 4u32, 2u32] } else { [2u32, 4u32, 0u32, 3u32, 1u32] })
+        assert filter(mut t, [0u32]) == 0
+        assert rows(t, 0u32).len() == 0
+        assert sort(mut t, [0u32], [turn]) == 0
+        assert rows(t, 1u32).len() == 0
+        assert filter(mut t, [2u32, 1u32]) == 3
+        assert rows(t, 0u32) == [1u32, 3u32, 4u32]
+        assert sort(mut t, [0u32], [turn]) == 3
+        assert rows(t, 1u32) == (if turn == 0u32 { [1u32, 3u32, 4u32] } else { [4u32, 3u32, 1u32] })
+        assert filter(mut t, [3u32]) == 1
+        assert rows(t, 0u32) == [0u32]
+        assert sort(mut t, [0u32], [turn]) == 1
+        assert rows(t, 1u32) == [0u32]
+        assert filter(mut t, [1u32, 3u32]) == 0
+        assert rows(t, 0u32).len() == 0
+        // Without marks all rows are back.
+        assert filter(mut t, []) == 5
+        assert sort(mut t, [0u32], [turn]) == 5
+    }
+}
+
+test "a table without rows has none that pass, sorted or not" {
+    let t = new_table(0u32)
+    assert rank_numbers(mut t, 0u32, [], []) == 0
+    assert mark_set(mut t, 0u32, [], 0u32) == 0
+    for turn: u32 in 0u32..2u32 {
+        assert filter(mut t, [0u32]) == 0
+        assert rows(t, 0u32).len() == 0
+        assert sort(mut t, [0u32], [turn]) == 0
+        assert rows(t, 1u32).len() == 0
+    }
+}
+
 test "a filter keeps the saved order, so the same sort does not combine again" {
     let t = new_table(3u32)
     assert rank_numbers(mut t, 0u32, [3.0, 2.0, 1.0], []) == 3

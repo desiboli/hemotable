@@ -22,7 +22,7 @@ const later = new Set([
 ])
 
 type Plain = Record<string, unknown>
-const isPlain = (value: unknown): value is Plain => {
+export const isPlain = (value: unknown): value is Plain => {
   if (typeof value !== 'object' || value === null) return false
   const proto = Object.getPrototypeOf(value)
   return Array.isArray(value) || proto === Object.prototype || proto === null
@@ -51,18 +51,15 @@ export function checkOptions(options: TableOptions<any>): void {
 export const functionalUpdate = <T>(updater: Updater<T>, old: T): T => (typeof updater === 'function' ? (updater as (old: T) => T)(old) : updater)
 
 /** Copies lists and plain objects, so that nobody else can change them. */
-export function cloneState<T>(value: T, depth = Infinity): T {
-  if (!depth) return value
-  if (Array.isArray(value)) return value.map((inner) => cloneState(inner, depth - 1)) as T
-  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cloneState(inner, depth - 1)])) as T : value
+export function cloneState<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(cloneState) as T
+  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cloneState(inner)])) as T : value
 }
 
-/** How deep settings nest: a list of filters, whose values are lists. */
-export const DEPTH = 3
-
-/** Compares settings by what they hold, as deep as they nest. Anything deeper must be the same object. */
-export function same(a: unknown, b: unknown, depth = DEPTH): boolean {
+/** Compares settings by what they hold, down to what is in the items of a filter value. Anything deeper must be the same object. */
+function same(a: unknown, b: unknown, depth = 5): boolean {
   if (Object.is(a, b)) return true
+  if (a instanceof Date && b instanceof Date) return Object.is(a.getTime(), b.getTime())
   if (!depth || !isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b) || a.length !== b.length) return false
   const keys = Object.keys(a)
   return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key], depth - 1))
@@ -75,16 +72,20 @@ export class Store implements TableStore {
   /** What the table keeps itself. A controlled value is copied here too, for when its owner lets go. */
   #own: TableState
   #controlled: Partial<TableState> = {}
+  #given: TableState
   #state: TableState
   readonly #listeners = new Set<Listener>()
 
   constructor(initial: TableState, controlled?: Partial<TableState>) {
     this.#initial = initial
-    this.#own = this.#state = cloneState(initial)
+    this.#own = this.#given = this.#state = cloneState(initial)
     this.control(controlled)
   }
 
+  /** Stays the same object while the settings hold the same, so that a view that gives new ones with each render comes to rest. */
   get state(): TableState { return this.#state }
+  /** The settings that were given last. Filters need these, because they may compare the objects in a value with `===`. */
+  get given(): TableState { return this.#given }
 
   subscribe(fn: (state: TableState) => void): { unsubscribe(): void } {
     const listener = { fn, seen: this.#state, busy: false }
@@ -94,33 +95,30 @@ export class Store implements TableStore {
 
   /** Takes the values that the caller owns from now on. One that is undefined means the initial value. */
   control(state: Partial<TableState> = {}): void {
-    this.#controlled = this.#kept(Object.fromEntries(Object.entries(state).map(([key, value]) => [key, value === undefined ? this.#initial[key as keyof TableState] : value])))
+    this.#controlled = Object.fromEntries(Object.entries(state).map(([key, value]) => [key, value === undefined ? this.#initial[key as keyof TableState] : value]))
     this.#own = { ...this.#own, ...this.#controlled }
     this.#refresh()
   }
 
-  /** What `change` returns is new unless it is the same object, because a filter may compare the objects in its value with `===`. */
+  /** What `change` returns is new unless it is the same object. */
   set<K extends keyof TableState>(key: K, change: (old: TableState[K]) => TableState[K]): void {
     this.#own = { ...this.#own, [key]: change(this.#own[key]) }
-    this.#refresh()
+    this.#refresh(key)
   }
 
   reset(): void {
-    this.#own = this.#kept(cloneState(this.#initial))
+    this.#own = cloneState(this.#initial)
     this.#refresh()
   }
 
-  /** The same settings, with the objects of now for those that did not change. */
-  #kept<T extends Partial<TableState>>(settings: T): T {
-    const now = this.#state as unknown as Plain
-    return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, same(now[key], value) ? now[key] : value])) as T
-  }
-
-  #refresh(): void {
-    const old = this.#state as unknown as Plain, next: Plain = { ...this.#own, ...this.#controlled }
+  /** `set` is the setting that the table was told to change. */
+  #refresh(set?: keyof TableState): void {
+    const old = this.#state as unknown as Plain, before = this.#given as unknown as Plain, next: Plain = { ...this.#own, ...this.#controlled }
+    this.#given = { ...next } as unknown as TableState
     let changed = false
     for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-      if (!Object.is(old[key], next[key])) changed = true
+      if (key === set ? Object.is(before[key], next[key]) : same(old[key], next[key])) next[key] = old[key]
+      else changed = true
     }
     if (!changed) return
     this.#state = next as unknown as TableState
@@ -134,9 +132,9 @@ export class Store implements TableStore {
   }
 }
 
-/** Changes a setting, or asks its owner to. Who applies the change gets their old object back if nothing changed. */
-export function setState<K extends keyof TableState>(table: { options: TableOptions<any>; store: Store }, key: K, updater: Updater<TableState[K]>): void {
-  const change = (old: TableState[K]) => { const next = functionalUpdate(updater, old); return same(old, next) ? old : next }
+/** Changes a setting, or asks its owner to. Who applies the change gets their old object back if `isSame` says that nothing changed. */
+export function setState<K extends keyof TableState>(table: { options: TableOptions<any>; store: Store }, key: K, updater: Updater<TableState[K]>, isSame: (old: TableState[K], next: TableState[K]) => boolean = same): void {
+  const change = (old: TableState[K]) => { const next = functionalUpdate(updater, old); return isSame(old, next) ? old : next }
   const onChange = (table.options as unknown as Record<string, OnChangeFn<TableState[K]> | undefined>)[`on${key[0]!.toUpperCase()}${key.slice(1)}Change`]
   if (onChange) onChange(change)
   else table.store.set(key, change)

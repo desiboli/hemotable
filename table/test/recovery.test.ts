@@ -410,3 +410,81 @@ test('a value whose text sets longer data does not send the search past the end 
   const table = constructTable({ data: [{ v: first }, ...Array.from({ length: 4999 }, () => ({ v: 'old' }))], columns: [{ accessorKey: 'v', filterFn: 'includesString' }], initialState: { columnFilters: [{ id: 'v', value: 'n' }] } })
   expect(table.getRowCount()).toBe(9000)
 })
+const replacing = (initialState: object) => {
+  let done = false
+  const filterFn = () => { if (!done) { done = true; change(table, { data: values(5, 7, 6) }); table.setColumnFilters([]) } return true }
+  const table = constructTable({ data: values(1, 2), columns: [{ accessorKey: 'v', filterFn }], initialState: { columnFilters: [{ id: 'v', value: 1 }], ...initialState } })
+  return table
+}
+const downwards = { sorting: [{ id: 'v', desc: true }] }, twoRows = { pagination: { pageIndex: 0, pageSize: 2 } }
+test.each([['sorted', downwards, '1 2 0'], ['a page', twoRows, '0 1'], ['a sorted page', { ...downwards, ...twoRows }, '1 2']])('new data and no filters, set by a filter function, leave no empty model behind: %s', (_, state, expected) => {
+  const table = replacing(state)
+  expect([ids(table), ids(table), table.getRowCount()]).toEqual([expected, expected, 3])
+})
+test('new data and no filters, set by a filter function, leave no wrong places behind', () => {
+  const table = replacing(downwards), row = table.getRow('0')
+  // The read that finds the place is the one that filters.
+  const other = replacing(downwards), [first] = other.getCoreRowModel().rows
+  expect([row.getDisplayIndex(), first.getDisplayIndex()]).toEqual([2, -1])
+  expect(other.getCoreRowModel().rows.map((row: any) => row.getDisplayIndex())).toEqual([2, 0, 1])
+})
+test.each([false, true])('rows show what the last filters said, also if copying text again filtered the table in another way, and were read before that: %s', (isRead) => {
+  let crashed = false, done = false
+  const text = { toString: () => {
+    if (crashed && !done) { done = true; table.setGlobalFilter('z'); table.getRowModel(); table.setGlobalFilter(undefined) }
+    return 'text'
+  } }
+  const crashing = (row: any) => { if (isRead) expect(row.columnFilters.b).toBe(undefined); if (!crashed) { crashed = true; expect(crash).toThrow('crashed') } return true }
+  const table = constructTable({ data: [{ a: text, b: 1 }], columns: [{ accessorKey: 'a', filterFn: 'includesString', enableGlobalFilter: true }, { accessorKey: 'b', filterFn: crashing }], initialState: { columnFilters: [{ id: 'a', value: 't' }, { id: 'b', value: 1 }] } })
+  expect(ids(table)).toBe('0')
+  expect([done, { ...table.getRow('0').columnFilters }]).toEqual([true, { a: true, b: true }])
+})
+test.each<[string, object, object]>([
+  ['a filter', { filterFn: 'inNumberRange' }, { columnFilters: [{ id: 'a', value: [0, 9] }] }], ['a search', { filterFn: 'includesString' }, { globalFilter: '1' }],
+  ['a sort by numbers', { sortFn: 'basic', sortUndefined: false }, { sorting: [{ id: 'a', desc: false }] }], ['a sort by text', { sortFn: 'text' }, { sorting: [{ id: 'a', desc: false }] }],
+  ['a custom sort', { sortFn: (a: any, b: any) => (a.getValue('a') ?? 9) - (b.getValue('a') ?? 9) }, { sorting: [{ id: 'a', desc: false }] }],
+])('an accessor that takes its own column away during %s ends that read, and spoils no later one', (_, column, initialState) => {
+  let done = false
+  const accessorFn = (row: any) => {
+    if (row.v === 2 && !done) { done = true; change(table, { columns: [] }); table.getCoreRowModel().rows[3].getValue('a') }
+    return row.v
+  }
+  const columns = [{ id: 'a', enableGlobalFilter: true, ...column, accessorFn }], table = constructTable({ data: values(1, 2, 3, 4), columns, initialState })
+  table.getRowModel()
+  expect(done).toBe(true)
+  change(table, { columns }); table.setGlobalFilter(''); table.setColumnFilters([]); table.setSorting([{ id: 'a', desc: true }])
+  expect(ids(table)).toBe('3 2 1 0')
+  table.setGlobalFilter('3')
+  expect(ids(table)).toBe('2')
+})
+test.each<[string, any, boolean]>([
+  ['a built-in function', 'basic', false], ['a custom function', (a: any, b: any) => (a.getValue('b') ?? 0) - (b.getValue('b') ?? 0), false],
+  ['a built-in function', 'basic', true], ['a custom function', (a: any, b: any) => (a.getValue('b') ?? 0) - (b.getValue('b') ?? 0), true],
+])('what %s made of a column that was gone is not good for a later sort', (_, sortFn, isRead) => {
+  let done = false
+  const sorting = [{ id: 'a', desc: false }, { id: 'b', desc: false }]
+  const columns = [{ id: 'a', sortFn: 'basic', accessorFn: () => { if (!done) { done = true; change(table, { columns: [] }) } return 1 } }, { accessorKey: 'b', sortFn, sortUndefined: false }]
+  const table = constructTable({ data: [{ b: 2 }, { b: 3 }, { b: 1 }], columns, initialState: { sorting } })
+  if (isRead) table.getCoreRowModel().rows[1]!.getValue('b')
+  expect(table.getRowModel().rows.length).toBe(3)
+  expect(done).toBe(true)
+  change(table, { columns }); table.setSorting([sorting[1]!])
+  expect(ids(table)).toBe('2 0 1')
+})
+test('a filter function may go on after another filter of its own table threw an error', () => {
+  let done = false
+  const good = [{ id: 'v', value: 'good' }], seen: Array<object> = [], flags = (index: number) => ({ ...table.getCoreRowModel().rows[index].columnFilters })
+  const filterFn = (row: any, _: string, value: string) => {
+    if (value === 'bad') throw new Error('bad row')
+    if (row.index === 1 && !done) {
+      done = true
+      table.setColumnFilters([{ id: 'v', value: 'bad' }])
+      expect(() => table.getRowModel()).toThrow('bad row')
+      table.setColumnFilters(good)
+    } else if (row.index === 2) seen.push(flags(1), flags(2), flags(3))
+    return row.index !== 1
+  }
+  const table = constructTable({ data: values(1, 2, 3, 4), columns: [{ accessorKey: 'v', filterFn }], initialState: { columnFilters: good } })
+  expect(ids(table)).toBe('0 2 3')
+  expect([seen.slice(0, 3), [0, 1, 2, 3].map(flags)]).toEqual([[{ v: false }, {}, {}], [{ v: true }, { v: false }, { v: true }, { v: true }]])
+})

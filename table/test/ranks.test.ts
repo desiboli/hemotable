@@ -129,3 +129,30 @@ test('released memory is copied again by the next read', () => {
   expect([ids(table), openTables(), memoryBytes()]).toEqual(['2 0 1', 0, 0])
   expect([table.getVisibleRows(0, 1)[0].id, openTables()]).toEqual(['2', 1])
 })
+
+// `basic` and `datetime` contradict themselves on such values, so each row that is there counts for the order of the others.
+const numbersAndText = [30, 'N/A', 25, 41, 'N/A', 7], dates = ['2024-03-01', null, '2023-01-05', '2025-07-09', null, '2022-11-30', '2024-01-15']
+test.each<[string, Array<unknown>, object, unknown, string]>([
+  ['numbers among text', numbersAndText, { filterFn: 'inNumberRange' }, [0, 100], '5 2 0 3'],
+  ['dates as text among empty values', dates, { filterFn: 'notEmpty', sortFn: 'datetime' }, true, '5 2 6 0 3'],
+])('rows that are filtered out do not change the order of the rest: %s', (_, list, column, value, expected) => {
+  const sorted = { sorting: [{ id: 'v', desc: false }] }, columnFilters = [{ id: 'v', value }], columns = [{ accessorKey: 'v', ...column }, { accessorKey: 'keep', filterFn: 'equals' }]
+  const data = list.map((v) => ({ v, keep: v !== null && v !== 'N/A' }))
+  expect(ids(constructTable({ data, columns, initialState: { ...sorted, columnFilters } }))).toBe(expected)
+  // The same with a filter on another column, on a table that was sorted without it.
+  const table = constructTable({ data, columns, initialState: sorted })
+  table.getRowModel(); table.setColumnFilters([{ id: 'keep', value: true }])
+  expect(ids(table)).toBe(expected)
+  table.setSorting([{ id: 'v', desc: true }])
+  expect(ids(table)).toBe(expected.split(' ').reverse().join(' '))
+})
+test('what the engine ranks is ranked once for every filter, and the rest once for each', () => {
+  const count = ranked(), data = numbersAndText.map((v, i) => ({ v, i })), columns = [{ accessorKey: 'v', sortFn: 'basic' }, { accessorKey: 'i', filterFn: 'inNumberRange' }]
+  const table = constructTable({ data, columns, initialState: { sorting: [{ id: 'i', desc: true }] } })
+  const read = (from: number, to: number) => { table.getColumn('i').setFilterValue([from, to]); return [ids(table), count()] }
+  expect([read(3, 9), read(4, 9)]).toEqual([['5 4 3', 1], ['5 4', 1]])
+  table.setSorting([{ id: 'v', desc: false }])
+  expect([read(2, 3), read(4, 5)]).toEqual([['2 3', 2], ['5 4', 3]])
+  table.setSorting([{ id: 'v', desc: true }])
+  expect([ids(table), count()]).toEqual(['4 5', 3])
+})

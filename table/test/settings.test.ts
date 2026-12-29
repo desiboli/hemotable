@@ -28,6 +28,18 @@ test('a value equal to the current one notifies nobody', () => {
   expect(seen).toEqual([])
   expect(table.store.state).toBe(before)
 })
+test('controlled filters with equal content notify nobody, and new ones do', () => {
+  const day = (time: number) => new Date(time), filters = (last: number) => ({ columnFilters: [{ id: 'age', value: [day(1), day(last)] }, { id: 'name', value: [{ list: [last] }] }], globalFilter: [{ list: [last] }] })
+  const table = constructTable({ data: people, columns, state: filters(2) }), before = table.store.state, seen = vi.fn()
+  table.store.subscribe(seen)
+  table.setOptions((old: any) => ({ ...old, state: filters(2) })); table.setSorting([])
+  expect([table.store.state === before, seen.mock.calls.length]).toEqual([true, 0])
+  table.setSorting([{ id: 'age', desc: true }])
+  // Another setting is no reason for new filters.
+  expect([table.store.state.columnFilters === before.columnFilters, seen.mock.calls.length]).toEqual([true, 1])
+  table.setOptions((old: any) => ({ ...old, state: filters(3) }))
+  expect([table.store.state.globalFilter, seen.mock.calls.length]).toEqual([[{ list: [3] }], 2])
+})
 test('a subscriber that changes a setting is not called for that, and the others get only the newest value', () => {
   const table = paged(), first: Array<number> = [], second: Array<number> = []
   table.store.subscribe((state: any) => { first.push(state.pagination.pageIndex); if (state.pagination.pageIndex === 2) table.setPageIndex(4) })

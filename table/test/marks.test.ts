@@ -6,7 +6,7 @@ import { ids, numbered, values } from './helpers.ts'
 import { constructTable, library } from './table.ts'
 
 const { constructFilterFn, filterFn_equalsString, filterFn_includesString } = library
-const calls = (name: 'setText' | 'findText' | 'setMark' | 'filter' | 'sort') => { const spy = vi.spyOn(EngineTable.prototype, name); return () => spy.mock.calls.length }
+const calls = (name: 'setText' | 'findText' | 'setMark' | 'filter' | 'sort' | 'rankNumbers' | 'rankText' | 'setRanks' | 'window') => { const spy = vi.spyOn(EngineTable.prototype, name); return () => spy.mock.calls.length }
 const change = (table: any, options: object) => table.setOptions((old: any) => ({ ...old, ...options }))
 const where = (filters: object) => Object.entries(filters).map(([id, value]) => ({ id, value }))
 const matching = (list: Array<unknown>, columnFilters: object, column: object = {}) => ids(constructTable({ data: values(...list), columns: [{ accessorKey: 'v', ...column }], initialState: { columnFilters: where(columnFilters) } }))
@@ -180,4 +180,137 @@ test('a filter that keeps its answers still adds its meta after the filters befo
   table.setColumnFilters(where({ w: 1, v: 1 }))
   const [row] = table.getRowModel().rows
   expect([seen, { ...row.columnFilters }, { ...row.columnFiltersMeta }]).toEqual([[{}, {}], { w: true, v: 'yes' }, { v: '1 0' }])
+})
+
+const A = { n: 1 }, B = { n: 1 }, objects = [{ o: A }, { o: B }]
+const set = (value: unknown) => ({ columnFilters: where({ o: value }) })
+test.each(['equals', 'weakEquals'])('%s looks for the object that was given last, not for an equal one', (filterFn) => {
+  const columns = [{ accessorKey: 'o', filterFn }], table = constructTable({ data: objects, columns, state: set(A) }), value = () => table.getColumn('o').getFilterValue()
+  expect([ids(table), value() === A]).toEqual(['0', true])
+  change(table, { state: set(B) })
+  expect([ids(table), value() === B]).toEqual(['1', true])
+  change(table, { data: [{ o: B }], state: set(A) })
+  expect(ids(table)).toBe('')
+  change(table, { data: [{ o: A }, { o: B }], state: set(B) })
+  expect(ids(table)).toBe('1')
+  change(table, { state: undefined })
+  expect([ids(table), value() === B]).toEqual(['1', true])
+})
+// Not TanStack's answer: without controlled state it keeps the first of two filter values with equal content.
+test('setFilterValue replaces a value by an equal one', () => {
+  for (const filterFn of ['equals', 'weakEquals']) {
+    const table = constructTable({ data: objects, columns: [{ accessorKey: 'o', filterFn }] }), column = table.getColumn('o'), heard = vi.fn()
+    column.setFilterValue(A)
+    expect(ids(table)).toBe('0')
+    table.store.subscribe(heard)
+    column.setFilterValue(B)
+    expect([ids(table), column.getFilterValue() === B, table.store.state.columnFilters[0].value === B, heard.mock.calls.length]).toEqual(['1', true, true, 1])
+    column.setFilterValue((old: unknown) => (old === B ? A : B))
+    expect(ids(table)).toBe('0')
+  }
+})
+test('a global filter looks for the objects that were given last', () => {
+  const searched = { data: objects, columns: [{ accessorKey: 'o', enableGlobalFilter: true }], globalFilterFn: 'arrHas' }
+  const table = constructTable({ ...searched, state: { globalFilter: [A] } }), own = constructTable(searched)
+  expect(ids(table)).toBe('0')
+  change(table, { state: { globalFilter: [B] } })
+  expect(ids(table)).toBe('1')
+  own.setGlobalFilter([A])
+  expect(ids(own)).toBe('0')
+  own.setGlobalFilter([B])
+  expect(ids(own)).toBe('1')
+})
+test('a value that is changed in place and given again counts as it is then', () => {
+  const has = (row: any, id: string, value: Set<unknown>) => value.has(row.getValue(id))
+  const list: Array<unknown> = [A], chosen = new Set<unknown>([A]), day = new Date(0), later = (row: any, id: string, value: Date) => row.index >= value.getTime()
+  for (const [filterFn, value, edit] of [['arrHas', list, () => { list[0] = B }], [has, chosen, () => { chosen.clear(); chosen.add(B) }], [later, day, () => { day.setTime(1) }]] as Array<[unknown, unknown, () => void]>) {
+    const columns = [{ accessorKey: 'o', filterFn }], table = constructTable({ data: objects, columns, state: set(value) }), own = constructTable({ data: objects, columns })
+    own.setColumnFilters(set(value).columnFilters)
+    const before = [ids(table), ids(own)]
+    edit()
+    expect([ids(table), ids(own)]).toEqual(before)
+    change(table, { state: set(value) }); own.setColumnFilters(set(value).columnFilters)
+    expect([ids(table), ids(own)]).toEqual(['1', '1'])
+  }
+})
+test('a view that gives new but equal settings with each render has nothing done again, and keeps the row model', () => {
+  const data = Array.from({ length: 90 }, (_, i) => ({ name: `row ${i}`, age: i, tags: [i % 2 ? 'odd' : 'even'], day: new Date(i) }))
+  const work = (['setText', 'findText', 'setMark', 'filter', 'sort', 'rankNumbers', 'rankText', 'setRanks', 'window'] as const).map((name) => calls(name))
+  let runs = 0
+  const above = (row: any, id: string, value: number) => { runs++; return row.getValue(id) > value }
+  const render = () => ({
+    columns: [{ accessorKey: 'name' }, { accessorKey: 'age', filterFn: 'inNumberRange' }, { accessorKey: 'tags' }, { accessorKey: 'day' }, { id: 'more', accessorFn: (row: any) => row.age, filterFn: above }],
+    state: { columnFilters: where({ name: 'row', age: [18, 65], tags: ['odd'], day: [new Date(20), new Date(60)], more: 19, gone: 1 }), globalFilter: 'OW', sorting: [{ id: 'age', desc: true }], pagination: { pageIndex: 1, pageSize: 5 } },
+  })
+  const table = constructTable({ data, ...render() }), heard = vi.fn(), { state } = table.store
+  table.store.subscribe(heard)
+  const read = () => [table.getRowModel(), table.getSortedRowModel(), table.getFilteredRowModel()], models = read(), before = [runs, ...work.map((count) => count())]
+  expect(ids(table)).toBe('49 47 45 43 41')
+  for (let i = 0; i < 3; i++) {
+    change(table, render())
+    expect(read().every((model, at) => model === models[at])).toBe(true)
+  }
+  expect([runs, ...work.map((count) => count())]).toEqual(before)
+  expect([table.store.state === state, heard.mock.calls.length]).toEqual([true, 0])
+  // The first change that is one counts at once.
+  change(table, { state: { ...render().state, columnFilters: where({ name: 'row', age: [18, 45] }) } })
+  expect(ids(table)).toBe('40 39 38 37 36')
+})
+test('equal settings with another built-in function are filtered again', () => {
+  const inline = (filterFn: string) => ({ columns: [{ accessorKey: 'v', filterFn }], state: { columnFilters: where({ v: 'a' }) } })
+  const table = constructTable({ data: values('a', 'ba'), ...inline('includesString') })
+  expect(ids(table)).toBe('0 1')
+  change(table, inline('startsWith'))
+  expect(ids(table)).toBe('0')
+})
+
+const gone = { id: 'a', filterFn: 'includesString' }, back = { accessorKey: 'a', filterFn: 'includesString' }
+test.each([['includesString', 'x', '0 2'], ['equals', 'y', '1']])('%s is asked again when its column gets an accessor', (filterFn, value, expected) => {
+  const b = { accessorKey: 'b' }, table = constructTable({ data: ['x1', 'y', 'x2'].map((a) => ({ a, b: 'k' })), columns: [{ id: 'a', filterFn }, b], initialState: { columnFilters: where({ a: value }) } })
+  expect(ids(table)).toBe('')
+  change(table, { columns: [{ accessorKey: 'a', filterFn }, b] })
+  table.setColumnFilters((old: any) => [...old, { id: 'b', value: 'k' }])
+  expect(ids(table)).toBe(expected)
+})
+test('a custom function is asked again when a column that it reads gets an accessor', () => {
+  const a = { accessorKey: 'a', filterFn: (row: any) => row.getValue('b') === 'k' }, c = { id: 'c', filterFn: () => true }
+  const table = constructTable({ data: ['x', 'k'].map((b) => ({ a: 1, b })), columns: [a, { id: 'b' }, c], initialState: { columnFilters: where({ a: 1 }) } })
+  expect(ids(table)).toBe('')
+  change(table, { columns: [a, { accessorKey: 'b' }, c] })
+  table.setColumnFilters((old: any) => [...old, { id: 'c', value: 1 }])
+  expect(ids(table)).toBe('1')
+})
+test('text that was copied while the column had no accessor is not searched later', () => {
+  for (const [text, expected] of [['2', '2'], ['x', '0 2']] as const) {
+    const table = constructTable({ data: ['x1', 'y', 'x2'].map((a) => ({ a })), columns: [back] })
+    table.getRow('0').getValue('a')
+    change(table, { columns: [gone] }); table.setColumnFilters(where({ a: '1' }))
+    expect(ids(table)).toBe('0')
+    change(table, { columns: [back] }); table.setColumnFilters(where({ a: text }))
+    expect(ids(table), text).toBe(expected)
+  }
+})
+
+test.each<[string, (table: any) => void]>([
+  ['on an unknown column', (table) => table.setColumnFilters(where({ gone: 1 }))],
+  ['without a column to search', (table) => table.setGlobalFilter('z')],
+])('a filter %s sorts again with the functions of now, as in TanStack', (_, filter) => {
+  const by = (sortFn: string) => ({ columns: [{ accessorKey: 'v', sortFn, enableGlobalFilter: false }] })
+  const table = constructTable({ data: values(0, 5, 10), ...by('text'), initialState: { sorting: [{ id: 'v', desc: false }] } })
+  expect(ids(table)).toBe('0 2 1')
+  change(table, by('alphanumeric'))
+  expect(ids(table)).toBe('0 2 1')
+  // No filter before and none after is no change.
+  table.resetColumnFilters(true); table.setGlobalFilter('')
+  expect(ids(table)).toBe('0 2 1')
+  filter(table)
+  expect(ids(table)).toBe('0 1 2')
+})
+test('a global filter does not ask about more columns of a row that passes, because its function may throw', () => {
+  const columns = [{ accessorKey: 'v', enableGlobalFilter: true }, { accessorKey: 'w', enableGlobalFilter: true }], global = (data: Array<object>) => constructTable({ data, columns, globalFilterFn: 'inDateRange', initialState: { globalFilter: [0, 9] } })
+  expect(ids(global([{ v: 5, w: 10n }, { v: 10, w: 1 }]))).toBe('0 1')
+  const withCustom = constructTable({ data: [{ v: 5, w: 10n }], columns: [...columns, { id: 'x', filterFn: () => true }], globalFilterFn: 'inDateRange', initialState: { globalFilter: [0, 9], columnFilters: where({ x: 1 }) } })
+  expect(ids(withCustom)).toBe('0')
+  // There is no date for a BigInt.
+  expect(() => global([{ v: 10, w: 10n }]).getRowModel()).toThrow(TypeError)
 })

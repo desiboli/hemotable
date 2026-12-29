@@ -36,11 +36,14 @@ export class ColumnValues {
   #missing: Uint8Array | undefined
   #kinds = 0
 
-  constructor(rows: number, read: Read, keyed?: Keyed) {
+  constructor(rows: number, read?: Read, keyed?: Keyed) {
     this.#rows = rows
     this.#read = read
     this.#keyed = keyed
   }
+
+  /** True if every row can be read. If not, how many were, so that a change shows. */
+  get reach(): number | true { return !!this.#read || this.#done === this.#rows || this.#done + this.#kept.size }
 
   /** Reads a row at most once. */
   read(row: number): unknown {
@@ -99,11 +102,8 @@ export class ColumnValues {
    */
   all(to = this.#rows): ArrayLike<unknown> | undefined {
     const end = Math.min(to, this.#rows)
-    if (this.#done < end) {
-      if (!this.#keyed) return undefined
-      this.#readTo(end)
-    }
-    return this.#list ?? this.#numbers
+    if (this.#done < end && this.#keyed) this.#readTo(end)
+    return this.#done < end ? undefined : this.#list ?? this.#numbers
   }
 
   /** `null`, `undefined` and false are 0, true is 1, a date is its time. Only for a column that holds nothing else. */
@@ -118,16 +118,15 @@ export class ColumnValues {
 
   /** This column once every row was read. */
   #whole(): ColumnValues {
-    // Rows that nobody can read now count as undefined, but only until there is a reader again.
-    if (this.#done < this.#rows && !this.#read) return new ColumnValues(this.#rows, (row) => this.read(row)).#whole()
     this.#readTo(this.#rows)
-    return this
+    // Rows that nobody can read now count as undefined, but only until there is a reader again.
+    return this.#done < this.#rows ? new ColumnValues(this.#rows, (row) => this.read(row)).#whole() : this
   }
 
   #readTo(to: number): void {
-    const keyed = this.#keyed
-    while (this.#done < to) {
-      const stop = keyed ? this.#nextKept(to) : this.#done
+    // An accessor may take its own column away.
+    while (this.#done < to && this.#read) {
+      const keyed = this.#keyed, stop = keyed ? this.#nextKept(to) : this.#done
       if (stop === this.#done) this.next(this.#done)
       else if (this.#list) this.#readRest(keyed!, this.#list, stop)
       else this.#readNumbers(keyed!, stop)

@@ -133,8 +133,7 @@ export function randomCase(seed: number, features: { sorting: boolean; filtering
       ...(r.chance(0.5) && { pagination: { pageIndex: r.int(4), pageSize: r.pick([1, 5, 50, Infinity]) } }),
     },
   }
-  columns.forEach((column, i) => settle({ ...options, data }, ids[i]!, column, features.filtering))
-  if (!features.filtering) return { data, options, later: [] }
+  if (!features.filtering) return settled({ data, options, later: [] })
 
   const table = ours({ data, columns, filterFns: customFilters }), global = r.chance(0.6) ? undefined : r.chance(0.3) ? r.pick(Object.keys(customFilters)) : filterFns[r.pick(Object.keys(filterFns))]
   const nameOf = (fn: unknown): string => [filterFns, customFilters].flatMap((all) => Object.keys(all).filter((name) => all[name] === fn))[0] ?? 'filterFn_includesString'
@@ -151,24 +150,36 @@ export function randomCase(seed: number, features: { sorting: boolean; filtering
   const { columnFilters, globalFilter } = options.initialState, first = columnFilters[0]
   // One filter with another value, the same without it, and something else.
   const later = [{ columnFilters: first ? [{ id: first.id, value: valueOf(first.id) }, ...columnFilters.slice(1)] : [], globalFilter }, { columnFilters: columnFilters.slice(1), globalFilter }, filters()]
-  return { data, options, later }
+  return settled({ data, options, later })
 }
 
 /**
- * Takes values out of a column until TanStack's sort function for it does not contradict itself, because the outcome is then
- * up to the browser. These are left out:
+ * Takes values out of the columns until TanStack's sort functions do not contradict themselves on the rows that pass, with
+ * any of the filters, because the outcome is then up to the browser. These are left out:
  * - `basic` answers "smaller" both ways round for `null` with 0, `true` with 1, two dates of the same time, text with most
  *   numbers, and an invalid date with anything.
  * - `datetime` ties text with every number that it is not a number for, although those numbers differ.
  * - Both do one of the two for `undefined`, which they only see when `sortUndefined` is false.
  */
-function settle(options: any, id: string, { sortUndefined = 1, sortFn: name = 'auto' }: any, filtering: boolean): void {
-  const { data } = options
-  for (;;) {
-    // Which function `auto` means depends on the first values, so filters can make it another one.
-    const sortFns = name === 'auto' && filtering ? [T.sortFn_basic, T.sortFn_datetime] : [theirs(asTheirs(options)).getColumn(id).getSortFn()]
-    if (sortFns.every((sortFn) => (sortFn !== T.sortFn_basic && sortFn !== T.sortFn_datetime) || !unsettled(data, id, sortUndefined, sortFn))) return
+function settled(c: Case): Case {
+  const { data, options, later } = c
+  for (let round = 0, found = true; found; round++) {
+    found = false
+    for (const filters of [undefined, ...later]) {
+      const table = theirs(asTheirs({ ...options, data }))
+      if (filters) setFilters(table, filters)
+      let rows: Array<any>
+      // The comparison ends at an error, so nobody sees the rows.
+      try { rows = table.getFilteredRowModel().rows } catch { continue }
+      // A row passes other filters with its new value, so this might go on for ever. What agrees on all rows agrees on some.
+      const isLast = round > 4, passing = isLast ? data : rows.map((row) => row.original)
+      for (const column of table.getAllColumns()) {
+        const { sortFn, sortUndefined } = column.columnDef, sortFns = isLast && sortFn === 'auto' ? [T.sortFn_basic, T.sortFn_datetime] : [column.getSortFn()]
+        for (const sortFn of sortFns) if ((sortFn === T.sortFn_basic || sortFn === T.sortFn_datetime) && unsettled(passing, column.id, sortUndefined, sortFn)) found = true
+      }
+    }
   }
+  return c
 }
 /** Returns false if there was nothing to take out. */
 function unsettled(data: Array<any>, id: string, sortUndefined: unknown, sortFn: any): boolean {
@@ -219,15 +230,23 @@ function agreeing(all: Set<unknown>, compare: (a: unknown, b: unknown) => number
   return fits
 }
 
-const stop = 'both threw the same error'
+function setFilters(table: any, { columnFilters, globalFilter }: Filters): void {
+  // TanStack keeps an old value if the new one only has equal content, and we do not.
+  table.setColumnFilters([])
+  table.setColumnFilters(columnFilters)
+  table.setGlobalFilter(globalFilter)
+}
+
+const stop = 'threw an error'
 /** Null when both libraries agree, at first and after a few changes that reuse what was sorted. */
 export function difference(c: Case): string | null {
   const own = ours({ ...c.options, data: c.data }), other = theirs(asTheirs({ ...c.options, data: c.data }))
-  // The built-in functions throw errors on some values, such as `inDateRange` on a BigInt. TanStack returns undefined after that.
+  // `inDateRange` throws an error on a BigInt, and TanStack returns undefined after that. It may throw where we do not, because
+  // we look at the numbers first, and then ask about no other column of a row that passes the global filter.
   const attempt = (table: any): unknown => { try { return void table.getRowModel() } catch (error) { return String(error) } }
   const compare = (when: string): string | null => {
     const [error, wanted] = [own, other].map(attempt)
-    if (wanted) return error === wanted ? stop : `${when}: ${error} and ${wanted} expected`
+    if (error || wanted) return error === wanted || (!error && String(wanted).includes('BigInt')) ? stop : `${when}: ${error} and ${wanted} expected`
     for (const model of ['getFilteredRowModel', 'getSortedRowModel', 'getRowModel']) {
       const [got, want] = [own, other].map((table) => table[model]().rows.map((row: any) => row.id)), at = want.findIndex((id: string, i: number) => id !== got[i])
       if (at >= 0 || got.length !== want.length) return `${when}, ${model}: ${got.length} rows and ${want.length} expected, at ${at} row ${got[at]} and ${want[at]} expected`
@@ -246,7 +265,7 @@ export function difference(c: Case): string | null {
     ['at first', () => {}],
     ['other directions', () => change((table) => table.setSorting((old: any) => old.map(({ id, desc }: any, i: number) => ({ id, desc: i % 2 ? desc : !desc }))))],
     ['other order of columns', () => change((table) => table.setSorting((old: any) => [...old.slice(1), ...old.slice(0, 1)]))],
-    ...c.later.map(({ columnFilters, globalFilter }, i): [string, () => void] => [`other filters ${i}`, () => change((table) => { table.setColumnFilters(columnFilters); table.setGlobalFilter(globalFilter) })]),
+    ...c.later.map((filters, i): [string, () => void] => [`other filters ${i}`, () => change((table) => setFilters(table, filters))]),
     ['same rows in new data', () => change((table) => table.setOptions((old: any) => ({ ...old, data: c.data.slice() })))],
   ]
   for (const [when, step] of steps) {

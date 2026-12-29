@@ -201,7 +201,8 @@ export class DataRows<TData> {
   /** Takes the pass on to a filter of the row that it is at. */
   advance(pass: Pass, step: number): void {
     if (this.pass !== pass) {
-      // A filter had these same rows filtered in another way.
+      // A filter had these same rows filtered in another way. If an error stopped that, it still shows this pass after its rows.
+      for (let other = this.pass; other; other = other.before) if (other.before === pass) other.before = pass.before
       pass.before = this.pass
       this.pass = pass
     }
