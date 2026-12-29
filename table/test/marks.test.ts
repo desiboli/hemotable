@@ -46,16 +46,28 @@ test('changing one filter does that one again and keeps the others', () => {
   table.setGlobalFilter('ROW')
   expect([ids(table), runs, found()]).toEqual(['8', { a: 10, b: 20 }, 2])
 })
-test('new but equal column definitions, as an inline list in React gives, filter nothing again', () => {
+test('new column definitions filter nothing again while the settings are not given anew, also with new functions', () => {
   let runs = 0
-  const filterFn = (row: any) => { runs++; return row.index > 1 }, marked = calls('setMark'), found = calls('findText'), filtered = calls('filter')
-  const inline = () => ({ columns: [{ accessorKey: 'name' }, { id: 'age', accessorFn: (row: any) => row.age, filterFn: (row: any) => filterFn(row) }], state: { columnFilters: where({ name: 'row', age: 1 }) } })
-  const table = constructTable({ data: numbered(4), ...inline() })
-  const model = table.getFilteredRowModel(), before = [runs, marked(), found(), filtered()]
-  expect(before).toEqual([4, 1, 1, 1])
-  change(table, inline())
-  expect(table.getFilteredRowModel()).toBe(model)
-  expect([runs, marked(), found(), filtered()]).toEqual(before)
+  const columnFilters = where({ name: 'row', age: 1 })
+  const inline = (least: number) => ({ columns: [{ accessorKey: 'name' }, { accessorKey: 'age', filterFn: (row: any) => { runs++; return row.index >= least } }], state: { columnFilters } })
+  const table = constructTable({ data: numbered(4), ...inline(2) }), model = table.getFilteredRowModel()
+  expect([ids(table), runs]).toEqual(['2 3', 4])
+  change(table, inline(3))
+  expect([table.getFilteredRowModel() === model, runs]).toEqual([true, 4])
+})
+test('a new custom function runs again once the settings are given anew, because it may read what changed outside', () => {
+  let least = 1
+  const own = () => ({ columns: [{ accessorKey: 'age', filterFn: (row: any, id: string) => row.getValue(id) >= least }], state: { columnFilters: where({ age: 1 }) } })
+  const global = () => ({ columns: [{ accessorKey: 'age' }], globalFilterFn: (row: any, id: string) => row.getValue(id) >= least, state: { columnFilters: [], globalFilter: 'x' } })
+  for (const render of [own, global]) {
+    least = 1
+    const table = constructTable({ data: numbered(4), ...render() })
+    expect(ids(table)).toBe('1 2 3')
+    least = 3
+    expect(ids(table)).toBe('1 2 3')
+    change(table, render())
+    expect(ids(table)).toBe('3')
+  }
 })
 test('another function for a column counts from the next change of the filters, as in TanStack', () => {
   const beside = (filterFn: unknown) => ({ columns: [{ accessorKey: 'age', filterFn }, { accessorKey: 'name', filterFn: () => true }] })
@@ -196,17 +208,16 @@ test.each(['equals', 'weakEquals'])('%s looks for the object that was given last
   change(table, { state: undefined })
   expect([ids(table), value() === B]).toEqual(['1', true])
 })
-// Not TanStack's answer: without controlled state it keeps the first of two filter values with equal content.
-test('setFilterValue replaces a value by an equal one', () => {
+test('setFilterValue keeps the old value while the new one has equal content, as in TanStack', () => {
   for (const filterFn of ['equals', 'weakEquals']) {
     const table = constructTable({ data: objects, columns: [{ accessorKey: 'o', filterFn }] }), column = table.getColumn('o'), heard = vi.fn()
     column.setFilterValue(A)
     expect(ids(table)).toBe('0')
     table.store.subscribe(heard)
-    column.setFilterValue(B)
-    expect([ids(table), column.getFilterValue() === B, table.store.state.columnFilters[0].value === B, heard.mock.calls.length]).toEqual(['1', true, true, 1])
-    column.setFilterValue((old: unknown) => (old === B ? A : B))
-    expect(ids(table)).toBe('0')
+    column.setFilterValue(B); column.setFilterValue(() => B); table.setColumnFilters(set(B).columnFilters)
+    expect([ids(table), column.getFilterValue() === A, heard.mock.calls.length]).toEqual(['0', true, 0])
+    column.setFilterValue(undefined); column.setFilterValue(B)
+    expect([ids(table), column.getFilterValue() === B, heard.mock.calls.length]).toEqual(['1', true, 2])
   }
 })
 test('a global filter looks for the objects that were given last', () => {
@@ -220,7 +231,7 @@ test('a global filter looks for the objects that were given last', () => {
   own.setGlobalFilter([B])
   expect(ids(own)).toBe('1')
 })
-test('a value that is changed in place and given again counts as it is then', () => {
+test('a controlled value that is changed in place and given again counts as it is then, and one that is set only if it was gone', () => {
   const has = (row: any, id: string, value: Set<unknown>) => value.has(row.getValue(id))
   const list: Array<unknown> = [A], chosen = new Set<unknown>([A]), day = new Date(0), later = (row: any, id: string, value: Date) => row.index >= value.getTime()
   for (const [filterFn, value, edit] of [['arrHas', list, () => { list[0] = B }], [has, chosen, () => { chosen.clear(); chosen.add(B) }], [later, day, () => { day.setTime(1) }]] as Array<[unknown, unknown, () => void]>) {
@@ -230,17 +241,19 @@ test('a value that is changed in place and given again counts as it is then', ()
     edit()
     expect([ids(table), ids(own)]).toEqual(before)
     change(table, { state: set(value) }); own.setColumnFilters(set(value).columnFilters)
-    expect([ids(table), ids(own)]).toEqual(['1', '1'])
+    expect([ids(table), ids(own)]).toEqual(['1', before[1]])
+    own.setColumnFilters([]); own.setColumnFilters(set(value).columnFilters)
+    expect(ids(own)).toBe('1')
   }
 })
-test('a view that gives new but equal settings with each render has nothing done again, and keeps the row model', () => {
+test('a view that gives new but equal settings and new definitions around the same functions with each render has nothing done again, and keeps the row model', () => {
   const data = Array.from({ length: 90 }, (_, i) => ({ name: `row ${i}`, age: i, tags: [i % 2 ? 'odd' : 'even'], day: new Date(i) }))
   const work = (['setText', 'findText', 'setMark', 'filter', 'sort', 'rankNumbers', 'rankText', 'setRanks', 'window'] as const).map((name) => calls(name))
   let runs = 0
   const above = (row: any, id: string, value: number) => { runs++; return row.getValue(id) > value }
   const render = () => ({
-    columns: [{ accessorKey: 'name' }, { accessorKey: 'age', filterFn: 'inNumberRange' }, { accessorKey: 'tags' }, { accessorKey: 'day' }, { id: 'more', accessorFn: (row: any) => row.age, filterFn: above }],
-    state: { columnFilters: where({ name: 'row', age: [18, 65], tags: ['odd'], day: [new Date(20), new Date(60)], more: 19, gone: 1 }), globalFilter: 'OW', sorting: [{ id: 'age', desc: true }], pagination: { pageIndex: 1, pageSize: 5 } },
+    columns: [{ accessorKey: 'name' }, { accessorKey: 'age', filterFn: 'inNumberRange' }, { accessorKey: 'tags' }, { accessorKey: 'day' }, { id: 'more', accessorFn: (row: any) => row.age, filterFn: above }, { id: 'named', accessorFn: (row: any) => row.age, filterFn: 'above' }],
+    filterFns: { above }, state: { columnFilters: where({ name: 'row', age: [18, 65], tags: ['odd'], day: [new Date(20), new Date(60)], more: 19, named: 18, gone: 1 }), globalFilter: 'OW', sorting: [{ id: 'age', desc: true }], pagination: { pageIndex: 1, pageSize: 5 } },
   })
   const table = constructTable({ data, ...render() }), heard = vi.fn(), { state } = table.store
   table.store.subscribe(heard)

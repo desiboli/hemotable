@@ -21,7 +21,7 @@ const later = new Set([
   'enableCellSpanning',
 ])
 
-type Plain = Record<string, unknown>
+type Plain = Record<PropertyKey, unknown>
 export const isPlain = (value: unknown): value is Plain => {
   if (typeof value !== 'object' || value === null) return false
   const proto = Object.getPrototypeOf(value)
@@ -56,13 +56,16 @@ export function cloneState<T>(value: T): T {
   return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cloneState(inner)])) as T : value
 }
 
-/** Compares settings by what they hold, down to what is in the items of a filter value. Anything deeper must be the same object. */
-function same(a: unknown, b: unknown, depth = 5): boolean {
+const isShown = (value: object, key: PropertyKey): boolean => Object.prototype.propertyIsEnumerable.call(value, key)
+const keysOf = (value: object): Array<PropertyKey> => Reflect.ownKeys(value).filter((key) => isShown(value, key))
+
+/** Compares settings by what they hold, as deep as TanStack does. What is deeper, and a date unless `byTime`, must be the same object. */
+function same(a: unknown, b: unknown, depth = 3, byTime = false): boolean {
   if (Object.is(a, b)) return true
-  if (a instanceof Date && b instanceof Date) return Object.is(a.getTime(), b.getTime())
-  if (!depth || !isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b) || a.length !== b.length) return false
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key], depth - 1))
+  if (byTime && a instanceof Date && b instanceof Date) return Object.is(a.getTime(), b.getTime())
+  if (!depth || !isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b) || (Array.isArray(a) && a.length !== b.length)) return false
+  const keys = keysOf(a)
+  return keys.length === keysOf(b).length && keys.every((key) => isShown(b, key) && same(a[key], b[key], depth - 1, byTime))
 }
 
 interface Listener { fn: (state: TableState) => void; seen: TableState; busy: boolean }
@@ -117,7 +120,8 @@ export class Store implements TableStore {
     this.#given = { ...next } as unknown as TableState
     let changed = false
     for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-      if (key === set ? Object.is(before[key], next[key]) : same(old[key], next[key])) next[key] = old[key]
+      // A view may give all settings anew with each render, so lists and dates inside a filter value count by what they hold.
+      if (key === set ? Object.is(before[key], next[key]) : same(old[key], next[key], 5, true)) next[key] = old[key]
       else changed = true
     }
     if (!changed) return
@@ -132,9 +136,9 @@ export class Store implements TableStore {
   }
 }
 
-/** Changes a setting, or asks its owner to. Who applies the change gets their old object back if `isSame` says that nothing changed. */
-export function setState<K extends keyof TableState>(table: { options: TableOptions<any>; store: Store }, key: K, updater: Updater<TableState[K]>, isSame: (old: TableState[K], next: TableState[K]) => boolean = same): void {
-  const change = (old: TableState[K]) => { const next = functionalUpdate(updater, old); return isSame(old, next) ? old : next }
+/** Changes a setting, or asks its owner to. Who applies the change gets their old object back if the new one holds the same. */
+export function setState<K extends keyof TableState>(table: { options: TableOptions<any>; store: Store }, key: K, updater: Updater<TableState[K]>): void {
+  const change = (old: TableState[K]) => { const next = functionalUpdate(updater, old); return same(old, next) ? old : next }
   const onChange = (table.options as unknown as Record<string, OnChangeFn<TableState[K]> | undefined>)[`on${key[0]!.toUpperCase()}${key.slice(1)}Change`]
   if (onChange) onChange(change)
   else table.store.set(key, change)

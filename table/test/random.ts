@@ -231,8 +231,6 @@ function agreeing(all: Set<unknown>, compare: (a: unknown, b: unknown) => number
 }
 
 function setFilters(table: any, { columnFilters, globalFilter }: Filters): void {
-  // TanStack keeps an old value if the new one only has equal content, and we do not.
-  table.setColumnFilters([])
   table.setColumnFilters(columnFilters)
   table.setGlobalFilter(globalFilter)
 }

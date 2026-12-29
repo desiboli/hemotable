@@ -4,7 +4,7 @@ import { type Bounds, filterFn_includesString, filterFns, isBuiltIn, isByItems, 
 import type { Answers, DataRows } from '../rows.ts'
 import { cloneState, functionalUpdate, isPlain, setState } from '../state.ts'
 import type { TableInstance } from '../table.ts'
-import type { Column, ColumnDef, ColumnFilteringMethods, ColumnFiltersState, FilterFn, FilterFnDef, FilteringMethods, Row, Table } from '../types.ts'
+import type { Column, ColumnDef, ColumnFilteringMethods, FilterFn, FilterFnDef, FilteringMethods, Row, Table } from '../types.ts'
 import type { ColumnValues } from '../values.ts'
 
 export const defaultColumn: Partial<ColumnDef<any, any>> = { filterFn: 'auto' }
@@ -17,17 +17,13 @@ function removes(filterFn: FilterFn<any> | undefined, value: unknown, column: Co
   return value === undefined || (filterFn?.autoRemove ? !!filterFn.autoRemove(value, column) : value === '')
 }
 
-/** Whether two lists surely ask for the same. An object may have been changed in place, and may be compared with `===`. */
-const isSame = (old: ColumnFiltersState, next: ColumnFiltersState): boolean =>
-  old === next || (old.length === next.length && old.every(({ id, value }, i) => id === next[i]!.id && Object.is(value, next[i]!.value) && Object(value) !== value))
-
 export const tableMethods: FilteringMethods<any> & ThisType<TableInstance<any>> = {
   setColumnFilters(updater) {
     const columns = this.getAllLeafColumnsById()
     setState(this, 'columnFilters', (old) => functionalUpdate(updater, old).filter(({ id, value }) => {
       const column = columns[id]
       return !column || !removes(column.getFilterFn(), value, column)
-    }), isSame)
+    }))
   },
   resetColumnFilters(defaultState) { this.setColumnFilters(defaultState ? [] : cloneState(this.initialState.columnFilters)) },
   setGlobalFilter(updater) {
@@ -97,7 +93,6 @@ function partsOf(value: unknown, depth = 3): Array<unknown> {
   const inside = Array.isArray(value) ? Array.from(value) : Object.entries(value).flat()
   return [value, inside.length, ...inside.flatMap((part) => partsOf(part, depth - 1))]
 }
-const areSame = (parts: ReadonlyArray<unknown>, others: ReadonlyArray<unknown>): boolean => parts.length === others.length && parts.every((part, i) => Object.is(part, others[i]))
 
 /** One column that a filter looks at. */
 export interface FilterColumn { id: string; values: ColumnValues | undefined }
@@ -111,8 +106,7 @@ export class Filter<TData> implements Answers {
   readonly value: any
   /** The columns whose values the function has to be called for. A global filter may have several, and one that passes is enough. */
   columns: ReadonlyArray<FilterColumn>
-  // What decides its answers besides the data: the function, and the value with the columns.
-  readonly #fn: ReadonlyArray<unknown>
+  /** What decides its answers besides the data. */
   readonly #by: ReadonlyArray<unknown>
   /** Whether its answers may depend on more than that. */
   isLoose = false
@@ -135,14 +129,11 @@ export class Filter<TData> implements Answers {
     const { filter, resolveDataValue } = fn as Partial<FilterFnDef<TData>>, parts = partsOf(this.value)
     // A list that `resolveFilterValue` made is another one each time.
     if (Array.isArray(this.value) && (this.value !== value || isByItems(fn))) parts[0] = 'a list'
-    this.#fn = [fn, filter, resolveDataValue]
-    this.#by = [isGlobal, id, columns.length, ...columns.map((column) => column.id), ...(isBuiltIn(fn) ? columns : all).flatMap((column) => [column.id, source.values(column.id)?.reach ?? 0]), ...parts]
+    this.#by = [isGlobal, id, fn, filter, resolveDataValue, columns.length, ...columns.map((column) => column.id), ...(isBuiltIn(fn) ? columns : all).flatMap((column) => [column.id, source.values(column.id)?.reach ?? 0]), ...parts]
   }
 
   /** Whether the other one would give the same answers. */
-  isLike(other: Filter<TData>): boolean { return areSame(this.#by, other.#by) && areSame(this.#fn, other.#fn) }
-  /** The same for a view that gives equal settings with each render. Its column definitions then most often hold new but equal functions. */
-  isStill(other: Filter<TData>): boolean { return this.isLike(other) || (areSame(this.#by, other.#by) && !isBuiltIn(this.fn) && !isBuiltIn(other.fn)) }
+  isLike(other: Filter<TData>): boolean { return this.#by.length === other.#by.length && this.#by.every((part, i) => Object.is(part, other.#by[i])) }
 
   answer(row: number): unknown {
     if (this.odd.has(row)) return this.odd.get(row)

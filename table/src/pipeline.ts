@@ -197,7 +197,7 @@ export class Pipeline<TData> {
     let passed = old
     if (!old || !sameFilters(old.given, given)) {
       const source = this.#rows, filters = source.length ? this.#filters(source, given) : []
-      if (old && sameFilters(old.state, state) && filters.length === old.filters.length && filters.every((filter, i) => filter.isStill(old.filters[i]!))) old.given = given
+      if (old && sameFilters(old.state, state) && filters.length === old.filters.length && filters.every((filter, i) => filter.isLike(old.filters[i]!))) old.given = given
       else passed = { state, given, ...this.#filter(source, filters.map((filter) => old?.filters.find((other) => !other.isLoose && other.isLike(filter)) ?? filter)) }
       // User code may have set new data, or had these rows filtered in another way.
       if (source === this.#rows) {

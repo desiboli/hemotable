@@ -40,6 +40,48 @@ test('controlled filters with equal content notify nobody, and new ones do', () 
   table.setOptions((old: any) => ({ ...old, state: filters(3) }))
   expect([table.store.state.globalFilter, seen.mock.calls.length]).toEqual([[{ list: [3] }], 2])
 })
+const symbol = Symbol(), hole: Array<unknown> = []
+hole.length = 1
+test.each<[string, () => unknown, () => unknown, boolean]>([
+  ['a range', () => [18, 65], () => [18, 65], true], ['another range', () => [18, 65], () => [18, 66], false], ['a longer list', () => [1], () => [1, undefined], false],
+  ['an object', () => ({ min: 1, max: NaN }), () => ({ max: NaN, min: 1 }), true], ['an object with a length', () => ({ length: NaN }), () => ({ length: NaN }), true], ['an object without a prototype', () => ({ a: 1 }), () => Object.assign(Object.create(null), { a: 1 }), true],
+  ['a list in a list', () => [[1]], () => [[1]], false], ['a list in an object', () => ({ a: [] }), () => ({ a: [] }), false], ['a list and an object', () => [], () => ({}), false],
+  ['a date', () => new Date(1), () => new Date(1), false], ['a range of dates', () => [new Date(1)], () => [new Date(1)], false], ['a set', () => new Set(), () => new Set(), false],
+  ['an undefined entry', () => ({ a: undefined }), () => ({ b: undefined }), false], ['a hole', () => hole, () => [undefined], false], ['a symbol', () => ({ a: 1 }), () => ({ a: 1, [symbol]: 1 }), false],
+  ['two symbols', () => ({ [symbol]: 1 }), () => ({ [symbol]: 1 }), true], ['a property on a list', () => [1], () => Object.assign([1], { a: 1 }), false], ['0 and -0', () => [0], () => [-0], false],
+])('setting %s again keeps the old value if TanStack sees equal content', (_, first, second, isKept) => {
+  const filters = (value: unknown) => [{ id: 'gone', value }], table = constructTable({ data: people, columns }), seen = vi.fn()
+  table.setColumnFilters(filters(first()))
+  const { columnFilters } = table.store.state
+  table.store.subscribe(seen)
+  table.setColumnFilters(filters(second()))
+  expect([table.store.state.columnFilters === columnFilters, seen.mock.calls.length]).toEqual([isKept, isKept ? 0 : 1])
+  // The owner of a controlled value gets the same answer for the value that it has.
+  const old = filters(first()), onColumnFiltersChange = vi.fn()
+  constructTable({ data: people, columns, onColumnFiltersChange }).setColumnFilters(filters(second()))
+  expect(onColumnFiltersChange.mock.calls[0]![0](old) === old).toBe(isKept)
+})
+test('a global filter with equal content is another one, as in TanStack', () => {
+  const table = constructTable({ data: people, columns, initialState: { globalFilter: undefined } }), seen = vi.fn()
+  table.store.subscribe(seen)
+  table.setGlobalFilter([1]); table.setGlobalFilter([1])
+  expect(seen).toHaveBeenCalledTimes(2)
+  table.setGlobalFilter((old: unknown) => old); table.setGlobalFilter('a'); table.setGlobalFilter('a')
+  expect(seen).toHaveBeenCalledTimes(3)
+})
+test('an app that sets a new list with equal content after every notification comes to rest', async () => {
+  const table = constructTable({ data: people, columns, initialState: { sorting: [] } }), range = () => table.getColumn('age').setFilterValue([18, 65])
+  let direct = 0, late = 0
+  table.store.subscribe(() => { if (++direct < 50) range() })
+  // As an effect does, which runs once the view has rendered.
+  table.store.subscribe(() => { if (++late < 50) queueMicrotask(range) })
+  range()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect([direct, late]).toEqual([1, 1])
+  table.setSorting([{ id: 'age', desc: true }])
+  await new Promise((resolve) => setTimeout(resolve))
+  expect([direct, late, table.getColumn('age').getFilterValue()]).toEqual([2, 2, [18, 65]])
+})
 test('a subscriber that changes a setting is not called for that, and the others get only the newest value', () => {
   const table = paged(), first: Array<number> = [], second: Array<number> = []
   table.store.subscribe((state: any) => { first.push(state.pagination.pageIndex); if (state.pagination.pageIndex === 2) table.setPageIndex(4) })
