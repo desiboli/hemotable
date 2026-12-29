@@ -65,10 +65,13 @@ async function bundle(contents: string): Promise<string> {
   return outputFiles[0]!.text
 }
 
-/** The commit that last changed the table, and whether it was changed since. */
-export function tableVersion(): string {
-  const git = (...args: Array<string>) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
-  return git('log', '-1', '--format=%h', '--', 'table/src') + (git('status', '--porcelain', '--', 'table/src') && ' with changes')
+/** The commit that last changed the table, and whether it was changed since. `unknown` in a copy without its Git history. */
+export function tableVersion(folder = root): string {
+  const git = (...args: Array<string>) => execFileSync('git', args, { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  try {
+    const commit = git('log', '-1', '--format=%h', '--', 'table/src')
+    return commit ? commit + (git('status', '--porcelain', '--', 'table/src') && ' with changes') : 'unknown'
+  } catch { return 'unknown' }
 }
 
 export async function openBrowser(roles: ReadonlyArray<Role>) {

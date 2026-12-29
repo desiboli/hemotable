@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import os from 'node:os'
 import path from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { tableVersion } from '../src/browser.ts'
 import { isSwapped } from '../src/summary.ts'
 
 /** Runs `script` next to these stubs. `out` is where it writes. */
@@ -31,13 +32,14 @@ if (name === breaks) how === 'signal' ? process.kill(process.pid, 'SIGKILL') : p
 await new Promise((resolve) => setTimeout(resolve, 5))
 `
 const steps = {
+  'browser.ts': `export const tableVersion = () => process.env.VERSION ?? 'abc1234'`,
   ...Object.fromEntries(['gate', 'run-ours', 'cold-start', 'kept-table', 'size'].map((name) => [`${name}.ts`, step])),
   'readme.ts': `import { writeFileSync } from 'node:fs'
 if (process.env.BREAKS === 'readme') process.exit(1)
 writeFileSync(process.argv[2] + '/README.md', 'the page')`,
   'scenarios/pages.ts': `export const pageScenarios = [{ id: 'page-open' }]`,
 }
-const measure = (t: TestContext, BREAKS = '') => run(t, 'measure.ts', steps, (out) => [out], { BREAKS })
+const measure = (t: TestContext, BREAKS = '', env = {}) => run(t, 'measure.ts', steps, (out) => [out], { BREAKS, ...env })
 
 test('measure takes every step in order and then writes the page', (t) => {
   const { status, read } = measure(t)
@@ -58,6 +60,34 @@ test('measure fails if the page cannot be written', (t) => {
   const { status, said } = measure(t, 'readme')
   assert.equal(status, 1)
   assert.match(said, /Stopped at readme/)
+})
+
+test('measure does not start if it cannot name the commit', (t) => {
+  const { status, said, read } = measure(t, '', { VERSION: 'unknown' })
+  assert.deepEqual([status, read('log'), read('README.md')], [1, '', ''])
+  assert.match(said, /which commit/)
+})
+
+test('the version is the last commit of the table and says if there are changes since, or is unknown without Git', (t) => {
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'bench-')), git = (...args: Array<string>) => {
+    const { status, stdout, stderr } = spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test', '-c', 'commit.gpgsign=false', ...args], { cwd: folder, encoding: 'utf8' })
+    assert.equal(status, 0, stderr)
+    return stdout.trim()
+  }
+  t.after(() => rmSync(folder, { recursive: true }))
+  mkdirSync(path.join(folder, 'table/src'), { recursive: true })
+  writeFileSync(path.join(folder, 'table/src/a.ts'), '1')
+  assert.equal(tableVersion(folder), 'unknown')
+  git('init', '-q')
+  // No commit yet, and then one without the table.
+  assert.equal(tableVersion(folder), 'unknown')
+  git('commit', '-q', '--allow-empty', '-m', 'empty')
+  assert.equal(tableVersion(folder), 'unknown')
+  git('add', '.'); git('commit', '-q', '-m', 'table')
+  const commit = git('rev-parse', '--short', 'HEAD')
+  assert.equal(tableVersion(folder), commit)
+  writeFileSync(path.join(folder, 'table/src/a.ts'), '2')
+  assert.equal(tableVersion(folder), `${commit} with changes`)
 })
 
 /** A browser that says who was measured, and dies at the turn that DIES names. */
