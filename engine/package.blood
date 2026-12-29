@@ -1,0 +1,7 @@
+Package {
+    name: "hemotable"
+    src: "src"
+    entry: "hemotable.root"
+    caps: []
+    ffi: Ffi { symbols: ["ht_*"] }
+}

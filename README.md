@@ -11,9 +11,9 @@ A rebuild of [TanStack Table](https://tanstack.com/table/latest) with its data e
 macOS 15 or later on Apple Silicon, with Node 24 or later and the Xcode Command Line Tools.
 
 ```sh
-sh toolchain/setup.sh      # downloads Blood 0.0.26 and the wasm linker into .toolchain/, checks their checksums
+sh toolchain/setup.sh      # downloads Blood 0.0.26, the wasm linker and TanStack's source into .toolchain/
 brew install llvm          # Clang 23.1.8 or later, for release builds
 sh spike/build.sh          # checks, tests and builds the throwaway engine
 ```
 
-Nothing is installed system-wide except LLVM. `.toolchain/` is about 1.2 GB; `.toolchain/dl` (300 MB of archives) can be deleted afterwards.
+Nothing is installed system-wide except LLVM. Blood's build cache goes in `~/.cache/blood-table`, because Blood refuses a cache inside a git checkout. `.toolchain/` is about 1.2 GB; `.toolchain/dl` (300 MB of archives) can be deleted afterwards.
