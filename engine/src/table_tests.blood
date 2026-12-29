@@ -162,3 +162,45 @@ test "ends that are not offsets into the bytes are refused" {
     assert set_text(mut t, 0u32, cut, [0u32, 1u32, 2u32], 2u32) == BAD_LENGTH
     assert mark_find(mut t, 0u32, 0u32, needle, 0u32) == 1
 }
+
+test "a new filter shows its rows in data order until the next sort" {
+    let t = new_table(3u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 2.0, 1.0], []) == 3
+    assert mark_set(mut t, 0u32, [1u8, 0u8, 0u8], 0u32) == 0
+    assert mark_set(mut t, 1u32, [1u8, 1u8, 1u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 1
+    assert sort(mut t, [0u32], [0u32]) == 1
+    assert filter(mut t, [1u32]) == 3
+    assert rows(t, 1u32) == [0u32, 1u32, 2u32]
+    assert sort(mut t, [7u32], [0u32]) == NOT_FOUND
+    assert rows(t, 1u32) == [0u32, 1u32, 2u32]
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert rows(t, 1u32) == [2u32, 1u32, 0u32]
+}
+
+test "a filter keeps the saved order, so the same sort does not combine again" {
+    let t = new_table(3u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 2.0, 1.0], []) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    // Swapped by hand: a sort that combined again would undo it.
+    t.order[0] = 1u32
+    t.order[1] = 2u32
+    assert mark_set(mut t, 0u32, [1u8, 1u8, 0u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 2
+    assert sort(mut t, [0u32], [0u32]) == 2
+    assert rows(t, 1u32) == [1u32, 0u32]
+}
+
+test "a slot or mark of 65536 or more is refused" {
+    let t = new_table(1u32)
+    let bytes: [u8] = "a"
+    assert set_text(mut t, 0u32, bytes, [0u32, 1u32], 0u32) == 0
+    assert set_text(mut t, 65535u32, bytes, [0u32, 1u32], 0u32) == 0
+    assert set_text(mut t, 65536u32, bytes, [0u32, 1u32], 0u32) == NOT_FOUND
+    assert rank_numbers(mut t, 65536u32, [1.0], []) == NOT_FOUND
+    assert rank_text(mut t, 65536u32, 0u32, 0u32, []) == NOT_FOUND
+    assert rank_set(mut t, 65536u32, [0u32], 1u32) == NOT_FOUND
+    assert mark_set(mut t, 65536u32, [1u8], 0u32) == NOT_FOUND
+    assert mark_find(mut t, 65536u32, 0u32, bytes, 0u32) == NOT_FOUND
+    assert t.texts.len() == 65536 && t.ranks.len() == 0 && t.marks.len() == 0
+}

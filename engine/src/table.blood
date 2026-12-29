@@ -2,6 +2,8 @@ namespace hemotable
 
 pub const NOT_FOUND: i32 = -1
 pub const BAD_LENGTH: i32 = -2
+/// Slots and marks index vectors, so a wild one would exhaust memory.
+priv const MAX_SLOTS: u32 = 65_536u32
 
 /// `rank[row]` is 0 to distinct-1, or distinct for a missing value. `perm` lists the rows in rank order.
 pub struct Ranks { rank: Vec<u32>, perm: Vec<u32>, distinct: u32 }
@@ -52,6 +54,7 @@ priv fn ascending(ends: [u32]) -> bool {
 /// Copies a text column. `flags` 1 lower-cases ASCII, 2 says `ends` counts UTF-16 units and not bytes.
 @overflow(wrap)
 pub fn set_text(mut t: Table, slot: u32, bytes: [u8], ends: [u32], flags: u32) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
     let n = t.rows.to_u64()
     if ends.len != n + 1 || !ascending(ends) { return BAD_LENGTH }
     if (flags & 2u32) == 0u32 && ends[n].to_u64() > bytes.len { return BAD_LENGTH }
@@ -94,6 +97,7 @@ priv fn keep_ranks(mut t: Table, slot: u32, move perm: Vec<u32>, move rank: Vec<
 }
 
 pub fn rank_numbers(mut t: Table, slot: u32, vals: [f64], missing: [u8]) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
     let n = t.rows.to_u64()
     if vals.len != n || (missing.len != 0 && missing.len != n) { return BAD_LENGTH }
     let perm = Vec.filled(n, 0u32)
@@ -103,6 +107,7 @@ pub fn rank_numbers(mut t: Table, slot: u32, vals: [f64], missing: [u8]) -> i32 
 }
 
 pub fn rank_text(mut t: Table, slot: u32, text: u32, natural_order: u32, missing: [u8]) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
     let n = t.rows.to_u64()
     if missing.len != 0 && missing.len != n { return BAD_LENGTH }
     if text.to_u64() >= t.texts.len() || t.texts[text.to_u64()].ends.len() != n + 1 { return NOT_FOUND }
@@ -124,6 +129,7 @@ pub fn rank_text(mut t: Table, slot: u32, text: u32, natural_order: u32, missing
 /// Ranks made in JavaScript by a custom sort function. A missing row holds `distinct`.
 @overflow(wrap)
 pub fn rank_set(mut t: Table, slot: u32, ranks: [u32], distinct: u32) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
     let n = t.rows.to_u64()
     if ranks.len != n { return BAD_LENGTH }
     let k = Vec.filled(n, 0u64)
@@ -144,6 +150,7 @@ pub fn rank_set(mut t: Table, slot: u32, ranks: [u32], distinct: u32) -> i32 {
 
 @overflow(wrap)
 pub fn mark_set(mut t: Table, mark: u32, pass: [u8], join: u32) -> i32 {
+    if mark >= MAX_SLOTS { return NOT_FOUND }
     let n = t.rows.to_u64()
     if pass.len != n { return BAD_LENGTH }
     while t.marks.len() <= mark.to_u64() { t.marks.push([]) }
@@ -155,6 +162,7 @@ pub fn mark_set(mut t: Table, mark: u32, pass: [u8], join: u32) -> i32 {
 /// `join` 0 replaces the mark, 1 adds to it, so a search over several columns passes on any hit.
 @overflow(wrap)
 pub fn mark_find(mut t: Table, mark: u32, text: u32, needle: [u8], join: u32) -> i32 {
+    if mark >= MAX_SLOTS { return NOT_FOUND }
     let n = t.rows.to_u64()
     if text.to_u64() >= t.texts.len() || t.texts[text.to_u64()].ends.len() != n + 1 { return NOT_FOUND }
     let hits = Vec.filled(n, 0u32)
@@ -173,6 +181,7 @@ pub fn filter(mut t: Table, marks: [u32]) -> i32 {
     for m: u64 in 0..marks.len {
         if marks[m].to_u64() >= t.marks.len() || t.marks[marks[m].to_u64()].len() != n { return NOT_FOUND }
     }
+    t.sorted = false
     t.filtered = marks.len > 0
     t.passing.clear()
     if !t.filtered { return t.rows.to_i32() }
