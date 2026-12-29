@@ -246,6 +246,16 @@ test('what resolveFilterValue puts on a list besides its items counts too', () =
   const seen = ['gt', 'lt'].map((mode) => { table.setColumnFilters(where({ v: { n: 2, mode } })); return ids(table) })
   expect(seen).toEqual(['0', '1'])
 })
+test('what is on a list besides its items counts too when its owner changes it in place, and so does a symbol', () => {
+  const mode = Symbol('mode')
+  for (const key of ['mode', mode]) for (const value of [Object.assign([2], { [key]: 'gt' }), { 0: 2, [key]: 'gt' }] as Array<any>) {
+    const filterFn = (row: any, id: string, value: any) => (value[key] === 'gt' ? row.getValue(id) > value[0] : row.getValue(id) < value[0])
+    const table = constructTable({ data: values(3, 1, 2), columns: [{ accessorKey: 'v', filterFn }], state: { columnFilters: where({ v: value }) } }), seen = [ids(table)]
+    value[key] = 'lt'
+    change(table, { state: { columnFilters: where({ v: value }) } })
+    expect([...seen, ids(table)]).toEqual(['0', '1'])
+  }
+})
 test('a list from resolveFilterValue that is compared as a whole is another one than an equal list', () => {
   const lists: Record<string, Array<number>> = { a: [1], b: [1] }, filterFn = constructFilterFn({ ...library.filterFn_equals, resolveFilterValue: (name) => lists[name] })
   const table = constructTable({ data: values(lists.a, lists.b), columns: [{ accessorKey: 'v', filterFn }] })

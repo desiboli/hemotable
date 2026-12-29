@@ -59,7 +59,7 @@ export function cloneState<T>(value: T): T {
 }
 
 const isShown = (value: object, key: PropertyKey): boolean => Object.prototype.propertyIsEnumerable.call(value, key)
-const keysOf = (value: object): Array<PropertyKey> => Reflect.ownKeys(value).filter((key) => isShown(value, key))
+export const keysOf = (value: object): Array<PropertyKey> => Reflect.ownKeys(value).filter((key) => isShown(value, key))
 
 /** Whether two lists hold the same items. */
 export const sameItems = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>): boolean => a.length === b.length && a.every((item, i) => Object.is(item, b[i]))

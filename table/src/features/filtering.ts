@@ -2,7 +2,7 @@
 import type { TableColumn } from '../columns.ts'
 import { type Bounds, filterFn_includesString, filterFns, isBuiltIn, isByItems, isConstructed, isFound } from '../filterFns.ts'
 import type { Answers, DataRows } from '../rows.ts'
-import { cloneState, functionalUpdate, isPlain, sameItems, setState } from '../state.ts'
+import { cloneState, functionalUpdate, isPlain, keysOf, sameItems, setState } from '../state.ts'
 import type { TableInstance } from '../table.ts'
 import type { Column, ColumnDef, ColumnFilteringMethods, FilterFn, FilterFnDef, FilteringMethods, Row, Table } from '../types.ts'
 import type { ColumnValues } from '../values.ts'
@@ -90,8 +90,8 @@ function partsOf(value: unknown, depth = 3): Array<unknown> {
   if (value instanceof Date) return [value, value.getTime()]
   // Nobody can see whether this one changed.
   if (!depth || !isPlain(value)) return [value, Symbol()]
-  const inside = Array.isArray(value) ? Array.from(value) : Object.entries(value).flat()
-  return [value, inside.length, ...inside.flatMap((part) => partsOf(part, depth - 1))]
+  const keys = keysOf(value)
+  return [value, value.length, keys.length, ...keys, ...keys.flatMap((key) => partsOf(value[key], depth - 1))]
 }
 
 /** One column that a filter looks at. */
