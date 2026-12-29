@@ -9,7 +9,10 @@ const NOT_ASCII = -1
 
 const encoder = new TextEncoder()
 const none = new Uint8Array(0)
+/** Text goes over in parts of this many rows, or fewer if together they would have more than `LONG` UTF-16 units. */
 const BATCH = 4096
+/** Far below the longest string that a browser allows, because lower-casing can make a text longer. */
+const LONG = 2 ** 20
 
 function alloc(x: EngineExports, bytes: number): number {
   // A larger number would wrap around to a small one.
@@ -47,13 +50,17 @@ export class EngineTable {
    * a surrogate pair, which UTF-8 cannot hold.
    */
   setText(slot: number, read: (row: number) => string, fold: boolean): boolean {
-    const rows = this.#rows, ends = new Uint32Array(rows + 1), parts: Array<string> = [], flags = +fold
+    const rows = this.#rows, ends = new Uint32Array(rows + 1), parts: Array<string> = [], borders: Array<number> = [], flags = +fold
     let units = 0
     for (let from = 0; from < rows; from += BATCH) {
       const to = Math.min(rows, from + BATCH)
       let text = ''
-      for (let i = from; i < to; i++) { const value = read(i); text += value; units += value.length; ends[i + 1] = units }
-      parts.push(text)
+      for (let i = from; i < to; i++) {
+        const value = read(i)
+        if (text.length + value.length > LONG && text) { parts.push(text); borders.push(i); text = '' }
+        text += value; units += value.length; ends[i + 1] = units
+      }
+      parts.push(text); borders.push(to)
     }
     // The engine lower-cases ASCII itself.
     if (this.#call('ht_text_set', slot, parts, ends, flags) !== NOT_ASCII) return true
@@ -61,10 +68,10 @@ export class EngineTable {
     const encoded: Array<Uint8Array> = []
     let from = 0, start = 0
     units = 0
-    for (const text of parts) {
-      const to = Math.min(rows, from + BATCH)
+    for (const [n, text] of parts.entries()) {
+      const to = borders[n]!
       let part = encoder.encode(text)
-      // A batch of ASCII is right as it is, unless lower-casing gave an earlier one another length.
+      // A part that is ASCII is right as it is, unless lower-casing gave an earlier one another length.
       if (part.length === text.length && units === start) units += text.length
       else {
         // Two halves in neighboring rows look whole in `text`. The first of them then ends its row.

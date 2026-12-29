@@ -145,6 +145,34 @@ test('half a character is refused wherever it stands', () => {
   expect(accepts(...Array.from({ length: 4095 }, () => 'x'), '\uD83D', '\uDE00')).toBe(false)
   expect(accepts('😀', '😀')).toBe(true)
 })
+test('long text goes over in several parts, and every row keeps its own', () => {
+  // Each long one starts a new part, some are longer than a part, and lower-casing makes İ longer.
+  const long = (text: string, times: number) => text.repeat(times), marks = ['q0', 'q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7']
+  const words = [long('x', 700_000), long('É', 600_000), '', long('İ', 600_000), long('Y', 1_500_000), long('😀', 400_000), 'Z', long('x', 700_000)].map((text, i) => text && text + marks[i])
+  for (const [fold, some] of [[true, words], [false, words], [true, words.map((text) => text.replace(/[^\0-\x7f]/g, 'a'))]] as const) {
+    const seen = some.map((text) => (fold ? text.toLowerCase() : text)), t = new EngineTable(some.length)
+    expect(t.setText(0, (i) => some[i]!, fold)).toBe(true)
+    t.rankText(0, 0, false); t.sort([up(0)])
+    expect(all(t, some.length)).toEqual(seen.map((_, i) => i).sort((a, b) => (seen[a]! < seen[b]! ? -1 : seen[a]! > seen[b]! ? 1 : a - b)))
+    for (const [row, mark] of marks.entries()) {
+      t.findText(0, 0, mark); t.filter([0])
+      expect([...t.window('filtered', 0, some.length)], mark).toEqual(some[row] ? [row] : [])
+    }
+  }
+})
+test('half a character is refused where a part of long text ends, and a whole one is not', () => {
+  const x = 'x'.repeat(600_000), accepts = (...words: Array<string>) => new EngineTable(words.length).setText(0, (i) => words[i]!, true)
+  expect(accepts(x + '\uD83D', '\uDE00' + x)).toBe(false)
+  expect(accepts(x, x + '\uD83D', '', '\uDE00')).toBe(false)
+  expect(accepts(x + x, '\uDE00')).toBe(false)
+  expect(accepts(x + '😀', '😀' + x)).toBe(true)
+})
+test('rows whose text together is longer than any string can be are searched', () => {
+  const shared = 'x'.repeat(140_000) + 'Needle', t = new EngineTable(4096)
+  expect(t.setText(0, (i) => (i === 7 ? shared + 7 : shared), true)).toBe(true)
+  t.findText(0, 0, 'needle7')
+  expect([t.filter([0]), ...t.window('filtered', 0, 2)]).toEqual([1, 7])
+})
 test('a table can be dropped twice, and after its engine is gone', () => {
   const keep = new EngineTable(1), t = new EngineTable(1)
   t.drop(); t.drop()

@@ -50,9 +50,10 @@ function start(): Engine {
 }
 
 /**
- * The exports, with every throw from inside turned into an EngineCrash. The engine has no imports, so it can only throw
+ * The exports, with a throw from inside turned into an EngineCrash. The engine has no imports, so it can only throw
  * when it traps or runs out of stack. Either may leave it half-changed, so it is dropped, and later calls to it fail
- * with that same crash. Cleaning up after a crash therefore cannot hide what caused it.
+ * with that same crash. Cleaning up after a crash therefore cannot hide what caused it. With a full stack there may be no
+ * room to make the EngineCrash. Then a bare RangeError comes out, and the engine is dropped all the same.
  */
 function guarded(exports: WebAssembly.Exports) {
   const x = { memory: exports.memory } as WebAssembly.Exports & EngineExports & { __wasm_call_ctors(): void }
