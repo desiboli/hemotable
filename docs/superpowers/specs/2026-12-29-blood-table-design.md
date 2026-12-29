@@ -128,7 +128,7 @@ JavaScript runs the stages one by one, so it can step in between them to call cu
 Rules for every call:
 
 - Only integers, handles and flat arrays cross. The engine has no imports, so Blood cannot call JavaScript.
-- An expected failure, such as running out of memory, returns a negative number.
+- An expected failure, such as a column with the wrong number of rows, returns a negative number. Running out of memory inside a call is not one: the allocation traps, and the table starts again with a new engine, as after any other crash.
 - A visible row is one 32-bit number. The top bit marks a group row, which caps a table at 2^31 rows.
 
 ### When something changes
@@ -179,7 +179,7 @@ The reference is TanStack Table 9.3.8. The rules that are easy to get wrong:
 - **Ties** keep data order in both directions. `desc` reverses the comparison and not the tie-break.
 - **`undefined`** follows `sortUndefined`. The default puts it last, and first when descending. `'first'` and `'last'` ignore direction.
 - **`NaN`** sorts last ascending. `-0` equals `0`.
-- **Pairs TanStack contradicts itself on.** Its basic comparison answers "smaller" both ways round for `null` against 0, text against a number, `true` against 1, and two equal dates sorted with `basic`. The outcome then depends on the browser's sort, so no exact match exists. We treat `null` as 0, `true` as 1 and such pairs as ties. The docs list them and the comparison tests avoid them.
+- **Pairs TanStack contradicts itself on.** Its basic comparison answers "smaller" both ways round for `null` against 0, text against a number, `true` against 1, and two equal dates sorted with `basic`. The outcome then depends on the browser's sort, so no exact match exists. In a column without text, `null`, `false` and 0 tie, `true` and 1 tie, and two dates of the same time tie. Text next to anything else has no fixed order, as in TanStack, and the other pairs in such a column have none either. The docs list them and the comparison tests avoid them.
 - **Text** compares by UTF-16 unit, as JavaScript does. UTF-8 differs only for characters such as emoji against U+E000 to U+FFFF. Raising the two lead bytes of that range fixes it, with the marker that natural sorting puts before numbers moved above them. 400 mixed-script sorts all matched. Without the raised bytes, 282 of them did not. Text containing half of a surrogate pair uses the ranks path.
 - **Automatic sort functions** are chosen from the first 10 filtered rows, as in TanStack.
 - **Totals** add in data order, and an outer group adds its inner groups' totals. Any other order changes the last digits of a sum, so this loop must not be vectorized.

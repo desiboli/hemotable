@@ -218,7 +218,7 @@ test('5,000 openings leave memory flat, and closing the last table drops the eng
 })
 test('a browser without WebAssembly gets a clear error', () => {
   vi.stubGlobal('WebAssembly', undefined)
-  expect(() => new EngineTable(1)).toThrow('hemotable needs WebAssembly')
+  expect(() => new EngineTable(1)).toThrow('needs WebAssembly')
   vi.unstubAllGlobals()
 })
 ```
@@ -526,13 +526,13 @@ test('on a server the memory is given up when the task ends', async () => {
 ### Task 7: Benchmarks and the check
 
 **Files:**
-- Create: `bench/` (copy of `spike/bench/` without `src/blood/`, `src/drivers/blood-*.ts`, `test/behaviour/` and our spike runners), `bench/src/drivers/hemotable.ts`, `bench/src/step1.ts` (the 42 ids), `bench/src/run-hemotable.ts`, `bench/src/gate.ts`, `bench/out/step-1/`
+- Create: `bench/` (copy of `spike/bench/` without `src/blood/`, `src/drivers/blood-*.ts`, `test/behaviour/` and our spike runners), `bench/src/drivers/ours.ts`, `bench/src/step1.ts` (the 42 ids), `bench/src/run-ours.ts`, `bench/src/gate.ts`, `bench/out/step-1/`
 - Modify: `bench/src/scenarios/pages.ts`
-- Test: `bench/test/hemotable.test.ts`
+- Test: `bench/test/ours.test.ts`
 
 **Interfaces:**
 - Consumes: everything exported from `table/src/index.ts`.
-- Produces: `node src/run-hemotable.ts <ids|step1> <sizes|own> <out.json>` and `node src/gate.ts`.
+- Produces: `node src/run-ours.ts <ids|step1> <sizes|own> <out.json>` and `node src/gate.ts`.
 
 - [ ] **Step 1: Write the driver.** Nothing else goes in it, so that no work moves off the clock.
 
@@ -544,13 +544,13 @@ The page passes our own exports as `lib`, since four scenarios read `lib.filterF
 
 - [ ] **Step 2: Write the output test.** For each id in `step1.ts`, `runScenario` at 500 rows gives the same `fingerprint` as TanStack 9.3.8. The 42 ids: `search-as-you-type`, `server-side-list`, `refresh-data`, `growing-log`, `many-tables`, `open-and-close`, `core-flat`, `read-values`, `filter-columns`, `filter-global`, `sort-multi`, `paginate`, the 7 `sort-*` functions and the 23 `filter-*` functions.
 
-Run: `node --test test/hemotable.test.ts`. Expected: 42 passed. Fix any difference in `table/`, never in the driver or the scenarios.
+Run: `node --test test/ours.test.ts`. Expected: 42 passed. Fix any difference in `table/`, never in the driver or the scenarios.
 
 - [ ] **Step 3: Add a non-English pair of page tasks** to `pages.ts`: `page-sort-intl` and `page-filter-intl`, the same as `page-sort-text` and `page-filter` but with names passed through `(s) => s.replace('i', 'í').replace('a', 'å').replace('o', 'ö')` and typing `s`, `sm`, `smí`, `smít`.
 
-- [ ] **Step 4: Write `run-hemotable.ts`** from `spike/bench/src/run-blood.ts`. Contenders: TanStack and hemotable. It writes the machine, browser version, load and every sample range, as the spike did.
+- [ ] **Step 4: Write `run-ours.ts`** from `spike/bench/src/run-blood.ts`. Contenders: TanStack and ours. It writes the machine, browser version, load and every sample range, as the spike did.
 
-- [ ] **Step 5: Write `gate.ts`.** For each of the five original page tasks at 100,000 rows it measures the spike (`spike/bench/src/drivers/blood-table.ts`) and hemotable in turn, five times each, and compares the medians. It prints one line per task and exits 1 if any ratio is above 1.20 or any output differs.
+- [ ] **Step 5: Write `gate.ts`.** For each of the five original page tasks at 100,000 rows it measures the spike (`spike/bench/src/drivers/blood-table.ts`) and ours in turn, five times each, and compares the medians. It prints one line per task and exits 1 if any ratio is above 1.20 or any output differs.
 
 - [ ] **Step 6: Run the gate** on an idle machine: `node src/gate.ts`. Expected: five ratios at or below 1.20.
 
@@ -559,8 +559,8 @@ Run: `node --test test/hemotable.test.ts`. Expected: 42 passed. Fix any differen
 - [ ] **Step 7: Run all step 1 scenarios and page tasks**, and keep the raw results
 
 ```bash
-node src/run-hemotable.ts step1 own out/step-1/scenarios.json
-node src/run-hemotable.ts page-open,page-sort-number,page-sort-text,page-flip,page-filter,page-sort-intl,page-filter-intl 10000,100000,1000000 out/step-1/pages.json
+node src/run-ours.ts step1 own out/step-1/scenarios.json
+node src/run-ours.ts page-open,page-sort-number,page-sort-text,page-flip,page-filter,page-sort-intl,page-filter-intl 10000,100000,1000000 out/step-1/pages.json
 ```
 Expected: 0 mismatches. A scenario where TanStack is faster is a finding, not a failure. Write each one down in `out/step-1/README.md` next to the wins, with both times.
 
@@ -598,3 +598,37 @@ Run: `sh check.sh; echo $?`. Expected: `0`. Break one expected value in `sorting
 | 3 | Headers, visibility, order, pinning, sizing, cell selection and spanning | All 71 match, all 17 features compared | Nothing |
 | 4 | `useTable` for React, full types, docs, demo | A TanStack example app runs after only the changes in section 6 of the spec | The product name is needed here |
 | 5 | Chromium, Firefox and Safari, click-to-paint in React, published results | The launch bar | Which browser runs need a closer look |
+
+## Left from step 1
+
+### Faults left open
+
+Paths are under `table/src/`. TanStack has none of these faults.
+
+- **`values.ts`, a getter runs twice.** A getter behind an `accessorKey` that has its own column of numbers read halfway through runs twice for most rows. The order is right.
+- **`pipeline.ts`, one read fails.** If the engine crashes and user code sets new data while the work is repeated, that read ends in "failed twice". The next one works.
+- **`rows.ts`, `addMeta` is lost** if a filter function first has its own table read with other filters and then calls `addMeta`.
+- **`rows.ts`, wrong rows** if a global filter function assigns `row.columnFilters`. Its answer then goes into the old dictionary, and a row that it refuses can pass.
+- **`pipeline.ts`, the page is reset for no reason** after an unrelated error if the columns are new and their sort functions are too. The cause is the `catch` in `read`, which forgets what the order was made for.
+- **`features/filtering.ts`, a filter does not run again** if it is a custom global one that writes on the row itself instead of calling `addMeta`, and its columns change places.
+- **`pipeline.ts`, an order keeps its sorted model after `dispose()`** if one of its columns went away during its first sort.
+- **`rows.ts`, rows inside Vue's deep `reactive()`.** `row.getDisplayIndex()`, `row.table.store.state` and a column's setters such as `toggleSorting()` throw there, because `Pipeline` and `Store` have private fields. Reading values and cells works. A shallow proxy is no problem.
+
+### For step 2
+
+- **The size budget.** Step 1 takes 37.2 KB of the 40 KB, so 2.8 KB are left. In TanStack, everything takes 28.8 KB, and sorting, filtering and paging 13.3 KB, so what steps 2 and 3 add costs it up to 15.5 KB. Storing the engine as one character per byte and not as base64 would save about 5.8 KB, but then the script must be served as UTF-8.
+- **`row.index` is also the engine's row number,** which it cannot be with `getSubRows`, where it counts among the rows of one parent. It is used so in `place` (`pipeline.ts`), in `TableRow` and `resultsOf` (`rows.ts`), and in `compared` and `comparison` (`engineCopy.ts`).
+- **A visible row is taken to be a data row** in `Stage` (`pipeline.ts`) and `source.rows(numbers)` (`rows.ts`). Group rows are not.
+- **496 of the engine's roughly 1,100 SIMD instructions only put single bytes into vectors or take them out.** It is worth a look whether they can go.
+
+### For step 4
+
+- **The React adapter must not dispose a table that it reads again in the same task,** because `dispose()` drops the automatic resets that are queued.
+- **A public switch for programs outside a browser** that keeps the engine's memory between tasks. Without it, each later task copies and sorts again (`host` in `engine/instance.ts`).
+
+### For step 5 and publishing
+
+- **Nothing ran in Firefox or Safari** so far.
+- **`toolchain/setup.sh` fetches builds for macOS on arm64 only,** so CI on Linux needs more.
+- **The speed gate is run by hand.**
+- **The engine keeps its memory as long as a `data` array lives,** also after the sorting and filters that needed it are gone.

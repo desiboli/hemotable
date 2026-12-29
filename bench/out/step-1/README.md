@@ -490,6 +490,7 @@ Minified and compressed with Brotli, dependencies included, both measured the sa
 
 - Firefox, Safari, and any other machine.
 - Memory.
+- Programs outside a browser, such as a server in Node. There our table gives up the engine's memory at the end of each task. If a program keeps a table and reads it in many tasks, each one that needs the engine copies the columns and sorts again. TanStack sorts once and keeps the result, so there it can be faster than ours.
 - Drawing the page. These times end when the table has returned its rows or values.
 - The page tasks with both lists read.
 - TanStack's other 29 scenarios, which need headers, grouping, totals, facets, nested rows, selection or column features. Those are planned for steps 2 and 3.

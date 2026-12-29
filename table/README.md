@@ -49,7 +49,11 @@ This is new if you come from TanStack. Without it, a table shows its rows, but s
 
 **Only Chromium 161 and Node 26 were tested.** The versions come from MDN's compatibility data and Chromium's source.
 
-On a server, where there is no `window` and no web worker, all tables give up the engine's memory when the current task ends. You do not have to clean up, and a table that is read later copies its data again. Servers that do not compile WebAssembly at run time, such as Cloudflare Workers, cannot sort or filter.
+On a server, where there is no `window` and no web worker, all tables give up the engine's memory when the current task ends. You do not have to clean up, and a table that is read later copies its data again.
+
+**A program that keeps one large table and reads it in many tasks pays for that each time.** Outside a browser, every task that shows another page of a sorted table, for example, copies the columns and sorts them again. TanStack sorts once and keeps the result. There is no option for this yet.
+
+Servers that do not compile WebAssembly at run time, such as Cloudflare Workers, cannot sort or filter.
 
 ## What works so far
 
