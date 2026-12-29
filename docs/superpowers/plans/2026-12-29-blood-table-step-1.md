@@ -619,6 +619,7 @@ Paths are under `table/src/`. TanStack has none of these faults.
 - **The size budget.** Step 1 takes 37.2 KB of the 40 KB, so 2.8 KB are left. In TanStack, everything takes 28.8 KB, and sorting, filtering and paging 13.3 KB, so what steps 2 and 3 add costs it up to 15.5 KB. Storing the engine as one character per byte and not as base64 would save about 5.8 KB, but then the script must be served as UTF-8.
 - **`row.index` is also the engine's row number,** which it cannot be with `getSubRows`, where it counts among the rows of one parent. It is used so in `place` (`pipeline.ts`), in `TableRow` and `resultsOf` (`rows.ts`), and in `compared` and `comparison` (`engineCopy.ts`).
 - **A visible row is taken to be a data row** in `Stage` (`pipeline.ts`) and `source.rows(numbers)` (`rows.ts`). Group rows are not.
+- **Not every `on…Change` gets a function.** For row selection and expanding, and in step 3 for column sizing, column resizing and cell selection, TanStack's setters hand on what the caller gave, as they do for the global filter. `setState` (`state.ts`) always hands on a function.
 - **496 of the engine's roughly 1,100 SIMD instructions only put single bytes into vectors or take them out.** It is worth a look whether they can go.
 
 ### For step 4
