@@ -2,18 +2,22 @@
 
 <!-- Written by src/readme.ts from the files in this folder. Do not edit it by hand. -->
 
-Our table against TanStack Table 9.3.8, measured on 2026-12-29.
+Our table against TanStack Table 9.3.8, measured on 2026-12-29. Step 1 covers opening a table, sorting, filtering, searching and pages.
 
 |  | Faster | Within noise | Slower |
 | --- | --- | --- | --- |
-| TanStack's 42 scenarios that step 1 covers, each at its largest size | 35 | 6 | **1** |
+| 42 of TanStack's 71 scenarios, those that step 1 covers, each at its largest size | 35 | 6 | **1** |
 | **The same, with the lists `rowsById` and `flatRows` read as well** | 29 | 8 | **5** |
-| TanStack's scenarios at all their sizes, 186 rows | 171 | 14 | **1** |
-| 7 page tasks of our own, 21 rows | 21 | 0 | 0 |
-| The 4 of all these that start from saved work, without it, 14 rows | 14 | 0 | 0 |
+| The 42 as they are, at all their sizes, 186 cases | 171 | 14 | **1** |
+| 7 page tasks of our own, 21 cases | 21 | 0 | 0 |
+| The 4 of all these that start from saved work, without that work, 14 cases | 14 | 0 | 0 |
 | The first table of a new page, at 4 sizes | 2 | 0 | **2** |
 
-**Which of the first two rows counts for you?** TanStack makes the lists `rowsById` and `flatRows` together with the rows of each row model. We make each list when somebody first reads it, and no scenario does. An app that never reads them does not wait for them, so the first row is fair for it. It is not fair for an app that reads them, and `table.getRow(id)` does: it looks in `rowsById`, so its first call makes that list for all rows. In the second row, both lists of every row model are read. An app that reads only some of them lies in between.
+**Which of the first two rows counts for you?** TanStack makes the lists `rowsById` and `flatRows` together with the rows of each row model. We make each list when somebody first reads it, and none of these scenarios does. An app that never reads them does not wait for them, so the first row is fair for it. It is not fair for an app that reads them. In the second row, both lists of every row model that a scenario asks for are read. An app that reads only some of them lies in between.
+
+**`table.getRow(id)` reads `rowsById`.** The first call makes that list for all rows that pass the filters, and so does the first call after the filters or the data change. If the id is not among them, we make the list of all rows as well.
+
+**We also make a row object only when it is read.** TanStack makes all of them. So where a case reads one page of a longer table, we make only the rows on that page. That is so in all page tasks, and in `search-as-you-type`, `refresh-data`, `growing-log` and `open-and-close`. An app that also reads `getFilteredRowModel().rows.length`, for example, makes us make all rows that match. The second row of the table includes that work. For the page tasks it was not measured.
 
 **Where TanStack is faster**, with how many times as long we take:
 
@@ -51,12 +55,12 @@ This rule was chosen after a first look at the results. The rule before it compa
 | The harness and compiled code | `e0719e2` | 2026-12-29 20:00 | 2.92 to 6.14 |  |  |  |
 
 - **Load.** The load average was 2.16 to 6.14 during these measurements, on 14 cores. Each row in the files has its own.
-- **TanStack's harness.** The scenarios, the TanStack driver, warm-up, sampling and output hashing are TanStack's own and unchanged. [Our driver](../../src/drivers/hemotable.ts) is one call. The page tasks ([`pages.ts`](../../src/scenarios/pages.ts)) and the stricter variants ([`variants.ts`](../../src/variants.ts)) are ours.
+- **TanStack's harness.** The scenarios, the TanStack driver, warm-up, sampling and output hashing are TanStack's own and unchanged. [Our driver](../../src/drivers/hemotable.ts) is one call. The page tasks ([`pages.ts`](../../src/scenarios/pages.ts)), the stricter variants ([`variants.ts`](../../src/variants.ts)) and the runner that opens the pages and takes the turns ([`run-hemotable.ts`](../../src/run-hemotable.ts)) are ours.
 - **Same conditions.** Both run in the same browser, on the same data, each case in a new page.
 - **Turns.** They take turns going first, and in the second pass the other one goes first. **Not yet in these tables: TanStack's scenarios, Page tasks.** There the same one went first in both passes, and the last column shows how often it was ours.
-- **Times** are the median of 5 to 40 samples in milliseconds, with the smallest and largest sample behind it. Every sample uses a new table.
+- **Times** are the median of 5 to 40 samples in milliseconds, with the smallest and largest sample behind it. Every run uses a new table, and a sample of a short case is the average of several runs.
 - **Two passes.** The tables show the times of the first pass and the ratios of both. Ratios are never rounded in our favor.
-- **Output.** Both returned the same in all 263 rows of the four large tables. For `read-values` and `open-and-close` this proves little, because they return only a count.
+- **Output.** Both returned the same in all 263 cases of the four large tables. This compares the ids of the rows in their order, or the values where a scenario reads them. It does not compare what is in `rowsById` and `flatRows`. For `read-values`, `open-and-close` and `paginate` it proves little: the first two return only a count, and the last only the first id of each page.
 
 Run it again, from `bench/`. The second command takes every measurement in order and writes this page:
 
@@ -67,10 +71,10 @@ npm run measure
 
 ## TanStack's scenarios
 
-- **No scenario reads `rowsById` or `flatRows`.** Where a scenario makes rows while the clock runs, TanStack's time includes making these lists, and ours does not. The [next table](#with-both-lists-read) has the times with both.
-- **`search-as-you-type` starts from saved work.** The table was sorted by name before the clock starts. We keep the order of all names and the copy of their text. The search covers all columns, so the text of four more is copied while the clock runs. TanStack sorts the rows that match again with each letter. The times [without saved work](#without-saved-work) are further down.
-- **`growing-log`:** new data costs us nothing until it is read, and the scenario reads one page. That is work put off, and an app that reads all rows does it then. TanStack takes 151.41 and 156.19 times as long as we do here, and 1.13 and 1.10 times with both lists read.
-- **`server-side-list`** registers row selection in TanStack, as the scenario asks. Our table does not have that yet. Nothing in the scenario reads it.
+- **None of them reads `rowsById` or `flatRows`.** Where a scenario makes a row model while the clock runs, TanStack's time includes making these lists, and ours does not. The [next table](#with-both-lists-read) has the times with both.
+- **`search-as-you-type` starts from saved work.** The table was sorted by name before the clock starts. We keep the order of all names and the copy of their text. The search looks in other columns too, so the text of four of them is copied while the clock runs. TanStack sorts the rows that match again with each letter. The times [without saved work](#without-saved-work) are further down.
+- **`growing-log`:** we make new rows when they are read, and the scenario reads one page after each batch. That is work put off, and an app that reads all rows does it then. At 100,000 rows at start, TanStack takes 151.41 and 156.19 times as long as we do. With both lists read, TanStack takes 1.13 and 1.10 times as long as we do. At 100 rows at start, TanStack takes 3.99 and 4.10 times as long as we do.
+- **`server-side-list`** registers row selection in TanStack, as the scenario asks. Our table does not have that yet, so it sets up less. Nothing in the scenario reads the selection.
 - **`many-tables` and `open-and-close`** count tables, not rows.
 
 | Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster |
@@ -268,7 +272,7 @@ The same scenarios at their largest size. Both libraries also read `rowsById` an
 
 **TanStack does some of this before the clock starts.** Many scenarios make all rows there, and TanStack makes their two lists with them. We make those lists when the scenario reads them, so for us they are on the clock.
 
-**`paginate`** is one of them. We make `rowsById` of all rows once for all its page changes, and `flatRows` only for the 50 rows of each page. We take 13.89 and 13.92 times as long as TanStack there, and 0.70 and 0.69 times without the lists.
+**`paginate`** is one of them. We make `rowsById` of all rows once for all its page changes, and `flatRows` only for the 50 rows of each page. At 200,000 rows, we take 13.89 and 13.92 times as long as TanStack. Without the lists, TanStack takes 1.44 and 1.45 times as long as we do.
 
 | Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster | Without the lists |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -317,7 +321,7 @@ The same scenarios at their largest size. Both libraries also read `rowsById` an
 
 ## Page tasks
 
-What a person waits for in a table that shows 50 rows at a time. Only the rows on the page are read, and neither of the two lists.
+What the table has to do when a person opens, sorts or filters one that shows 50 rows at a time. Drawing them is not included. Only the rows on the page are read, and neither of the two lists. So we make row objects only for that page. TanStack makes all of them, but in every task except `page-open` it did so before the clock started.
 
 - **`page-flip` starts from saved work.** The column was sorted before the clock starts. We keep the order and read it backwards. TanStack sorts again. It says nothing about a first sort.
 - **`page-filter` and `page-filter-intl` start from saved work.** They type four letters into a table that was sorted before the clock starts. We keep that order, and copy the text of the names while the clock runs. TanStack sorts the rows that match again with each letter.
@@ -381,12 +385,12 @@ Our table compiles and starts its engine the first time a page sorts or searches
 | 10,000 | 8.925 (8.565 to 9.660) | 5.270 (4.960 to 5.945) | 1.360 (1.305 to 1.565) | 1.69 | not measured |  | ours |
 | 100,000 | 97.130 (94.045 to 99.310) | 20.600 (20.005 to 22.040) | 1.375 (1.300 to 1.605) | 4.71 | not measured |  | ours |
 
-- **The engine's start** is part of our time at every size, so it weighs most in small tables. We are slower than TanStack at: 100 rows (1.61), 1,000 rows (1.12).
+- **The engine's start** is part of our time at every size, so it weighs most in small tables. By the 10% rule, we were slower than TanStack at 100 rows (1.61), 1,000 rows (1.12).
 - The start was timed in pages of its own, so it is not an exact part of the time next to it. Downloading and parsing the script is in none of these numbers.
 
 ## The harness and compiled code
 
-The harness forces a garbage collection before each sample. If no table is alive at that moment, V8 throws away compiled code that was made for tables, and the sample runs partly in slower code. V8's own trace (`--trace-deopt`) showed this for both libraries in `core-flat`, and showed none of it with one table kept alive.
+The harness forces a garbage collection before each sample. If no table is alive at that moment, V8 may throw away compiled code that was made for tables, and then the sample runs partly in slower code. V8's own trace (`--trace-deopt`) showed this for both libraries in `core-flat`, and showed none of it with one table kept alive.
 
 An app has a table on screen, so it should not see this. TanStack's harness was not changed for it, and **all results above include it**. In each cell: as measured → with one used table kept alive (how many times as long the first took). Medians of 3 pages each, in ms.
 
@@ -414,12 +418,12 @@ Not measured yet: `filter-arrIncludes` at 100,000, `filter-arrIncludesSome` at 1
 
 ## The speed gate
 
-Step 1 may take at most 1.20 times as long as the spike on its 5 page tasks at 100,000 rows. The numbers are our time divided by the spike's, each the median of 5 pages. There is one row for each `gate-*.json` in this folder.
+Step 1 may take at most 1.20 times as long as the spike, our earlier prototype in `spike/`, on its 5 page tasks at 100,000 rows. The numbers are our time divided by the spike's, each the median of 5 pages. There is one row for each `gate-*.json` in this folder.
 
 | Run | Started (UTC) | Machine | Our table | Load | `page-open` | `page-sort-number` | `page-sort-text` | `page-flip` | `page-filter` |  |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-29 18:10 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `699ff80` | 3.74 to 5.25 | 1.145 | 0.674 | 1.083 | 0.674 | 1.079 | passed |
-| 2 | 2026-12-29 18:23 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `699ff80` | 2.76 to 4.35 | **1.242** | 0.705 | 1.192 | 0.645 | 1.138 | **failed** |
+| 2 | 2026-12-29 18:23 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `699ff80` | 2.76 to 4.35 | **1.242** | 0.705 | 1.192 | 0.645 | 1.138 | **failed**, too slow in `page-open` |
 | 3 | 2026-12-29 18:31 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd` | 2.17 to 3.25 | 1.092 | 0.701 | 1.055 | 0.628 | 1.010 | passed |
 | 4 | 2026-12-29 18:36 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd` | 2.10 to 2.94 | 1.064 | 0.741 | 1.054 | 0.638 | 0.997 | passed |
 | 5 | 2026-12-29 18:48 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd` | 2.64 to 3.07 | 1.104 | 0.714 | 1.033 | 0.639 | 0.961 | passed |
@@ -431,11 +435,11 @@ Step 1 may take at most 1.20 times as long as the spike on its 5 page tasks at 1
 
 - **Runs that failed:** run 2 with `699ff80`.
 - **After `699ff80`**, copying text into the engine was made faster (`96f6fdd`). The limit and the spike stayed as they were.
-- **`96f6fdd with changes`** is the code of `e0719e2` just before it was committed. It reads single values faster, because `sort-custom`, `filter-custom` and `read-values` were slower than TanStack.
+- **`96f6fdd with changes`** is the code of `e0719e2` just before it was committed. That commit reads single values faster. Before it, `sort-custom`, `filter-custom` and `read-values` were slower than TanStack at their largest size.
 
 ## Download size
 
-Minified and compressed with Brotli, dependencies included, both measured the same way ([`size.ts`](../../src/size.ts)). An app downloads all of ours, whatever it uses, but of TanStack only what it imports.
+Minified and compressed with Brotli, dependencies included, both measured the same way ([`size.ts`](../../src/size.ts)). An app downloads nearly all of ours, whatever it uses, but of TanStack only what it imports.
 
 |  | Bytes |
 | --- | --- |
@@ -444,12 +448,14 @@ Minified and compressed with Brotli, dependencies included, both measured the sa
 | TanStack: sort, filter and paginate | 13,301 |
 | TanStack: everything | 28,767 |
 
-- **Compare ours with "sort, filter and paginate".** Ours has only what step 1 covers: the same features, plus the search over all columns. It is **2.79 times as large**.
-- **"Everything" has far more in it:** grouping, aggregation, facets, expanding, row selection, cell selection and spanning, row pinning, and column visibility, order, pinning, sizing and resizing. Ours has none of these yet, and it will grow with steps 2 and 3.
+- **Compare ours with "sort, filter and paginate".** That part comes closest to what step 1 covers. Ours is **2.79 times as large**.
+- **That part of TanStack does more** than sort, filter and paginate. Its core has headers, header groups and footer groups, nested rows (`getSubRows`), `getRowsInDisplayOrder`, the option `mergeOptions`, and state in atoms that can be watched one by one. Ours has none of these. Ours has the search over all columns, which that part leaves out.
+- **"Everything" has far more in it:** besides headers and the rest of the core, it has grouping, aggregation, facets, expanding, row selection, cell selection and spanning, row pinning, and column visibility, order, pinning, sizing and resizing. Ours has none of these yet, and it will grow as they are added.
 
 ## Not measured
 
 - Firefox, Safari, and any other machine.
 - Memory.
-- Drawing the page. These times end when the values have been read.
-- TanStack's other scenarios, which need grouping, totals, facets, nested rows, selection or column features. They come with steps 2 and 3.
+- Drawing the page. These times end when the table has returned its rows or values.
+- The page tasks with both lists or all rows read.
+- TanStack's other 29 scenarios, which need headers, grouping, totals, facets, nested rows, selection or column features. Those are planned for steps 2 and 3.

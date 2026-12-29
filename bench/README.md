@@ -20,7 +20,7 @@ This folder is a copy of `benchmarks/` from [TanStack Table](https://github.com/
 | `src/measure.ts` | `npm run measure`: takes every measurement in order, then writes the page. It stops at the first step that fails |
 | `src/browser.ts` | What the runners share |
 | `test/hemotable.test.ts` | Checks that our output equals TanStack's in all 42 scenarios |
-| `test/variants.test.ts` | Checks that the harder variants return the same, read both lists, and leave out no scenario that starts from saved work |
+| `test/variants.test.ts` | Checks that the harder variants return the same, read both lists, and leave out no scenario that starts from saved work. Also that the page names every scenario in which we do not make all rows |
 | `test/readme.test.ts` | Checks that the results page fits its files, stays true when their numbers change, and is not written from half of them |
 | `test/measure.test.ts` | Checks with stubs that the measuring scripts stop when something breaks |
 | `package.json`, `package-lock.json` | TanStack Table 9.3.8 in place of 9.3.7, npm's lockfile, and the script `measure` |

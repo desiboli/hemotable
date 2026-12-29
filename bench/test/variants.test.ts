@@ -8,8 +8,9 @@ import { createTable } from '../src/drivers/hemotable.ts'
 import { createTable as createTanstack } from '../src/drivers/v9.ts'
 import { fingerprint } from '../src/fingerprint.ts'
 import { scenarios } from '../src/scenarios/index.ts'
+import { pageScenarios } from '../src/scenarios/pages.ts'
 import { step1 } from '../src/step1.ts'
-import { saved, withLists, withoutSaved } from '../src/variants.ts'
+import { onePage, saved, withLists, withoutSaved } from '../src/variants.ts'
 import type { Driver, Lib, Scenario } from '../src/types.ts'
 
 const contenders: Array<[Driver, Lib]> = [[createTanstack, { ...tanstack, ...store }], [createTable, hemotable]]
@@ -68,6 +69,17 @@ test('the scenarios labelled as saved work are those that leave something in the
   })
   // This one gets new data with each step, which takes away all that was saved.
   assert.deepEqual(found.toSorted(), [...saved, 'refresh-data'].toSorted())
+})
+
+test('the scenarios labelled as reading one page are those in which we do not make all rows', () => {
+  const found = [...step1, ...pageScenarios.map(({ id }) => id)].filter((id) => {
+    let table: any
+    const made = new Set<unknown>()
+    const { prepare, run } = original(id).setup({ size: 1_000, major: 9, lib: hemotable, create: (config) => (table = createTable(hemotable, { ...config, options: { ...config.options, getRowId: (row: unknown, i: number) => { made.add(row); return String(i) } } })) })
+    void run(prepare())
+    return !table.options.data.every((row: unknown) => made.has(row))
+  })
+  assert.deepEqual(found.toSorted(), [...onePage, ...pageScenarios.map(({ id }) => id)].toSorted())
 })
 
 test('nothing is left in the engine of a table without saved work', () => {

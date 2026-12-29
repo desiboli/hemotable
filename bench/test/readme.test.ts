@@ -3,6 +3,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import * as tanstack from 'table-v9-latest'
+import * as store from 'table-v9-latest/store-reactivity-bindings'
+import { constructTable } from '../../table/src/index.ts'
 import { page } from '../src/readme.ts'
 import { scenarios } from '../src/scenarios/index.ts'
 import { pageScenarios } from '../src/scenarios/pages.ts'
@@ -80,7 +83,7 @@ test('no page is written without a run of the gate, or from files of two browser
 
 test('if we win everything, the page names no loss', () => {
   const text = pageOf()
-  assert.match(line(text, "| TanStack's 42 scenarios"), /\| 42 \| 0 \| 0 \|/)
+  assert.match(line(text, "| 42 of TanStack's 71 scenarios"), /\| 42 \| 0 \| 0 \|/)
   for (const kind of ['In its scenarios, at any size', 'With both lists read', 'In the page tasks', 'Without saved work', 'In the first table of a new page'])
     assert.deepEqual(text.split('\n').filter((each) => each.startsWith(`- **${kind}:**`)), [`- **${kind}:** none.`, `- **${kind}:** none.`])
 })
@@ -89,8 +92,18 @@ test('the page stays true when a win turns into a loss', () => {
   const text = pageOf((files) => { for (const id of ['growing-log+lists', 'paginate+lists']) set(files['lists.json'], id, 4, 5) })
   assert.match(line(text, '| **The same, with the lists'), /\| 40 \| 0 \| \*\*2\*\* \|/)
   assert.match(line(text, '- **With both lists read:**'), /`growing-log` at 100,000 rows at start \(2\.00 and 2\.50\), `paginate` at 200,000 rows \(2\.00 and 2\.50\)/)
-  assert.match(line(text, '- **`growing-log`'), /TanStack takes 2\.00 and 2\.00 times as long as we do here, and 0\.50 and 0\.40 times with both lists read/)
-  assert.match(line(text, '**`paginate`'), /We take 2\.00 and 2\.50 times as long as TanStack there, and 0\.50 and 0\.50 times without the lists/)
+  assert.match(line(text, '- **`growing-log`'), / At 100,000 rows at start, TanStack takes 2\.00 and 2\.00 times as long as we do\. With both lists read, we take 2\.00 and 2\.50 times as long as TanStack\./)
+  assert.match(line(text, '**`paginate`'), / At 200,000 rows, we take 2\.00 and 2\.50 times as long as TanStack\. Without the lists, TanStack takes 2\.00 and 2\.00 times as long as we do\./)
+})
+
+test('the page also gives growing-log at its smallest size', () => {
+  const text = pageOf((files) => { const row = files['scenarios.json'].rows.find((each: any) => each.id === 'growing-log'); row.hemotable = time(1.6); row.again.hemotable = time(1.25) })
+  assert.match(line(text, '- **`growing-log`'), / At 100 rows at start, TanStack takes 1\.25 and 1\.60 times as long as we do\./)
+})
+
+test('the page says who is slower in each pass if the passes do not agree', () => {
+  const text = pageOf((files) => { set(files['lists.json'], 'paginate+lists', 4, 1) })
+  assert.match(line(text, '**`paginate`'), /we take 2\.00 times as long as TanStack in the first pass, and TanStack takes 2\.00 times as long as we do in the second\./)
 })
 
 test('no sentence about these two scenarios takes a win or a loss for granted', () => {
@@ -104,23 +117,30 @@ test('the page names every case that was slower in one pass, in every table', ()
 })
 
 test('the page lists every run of the gate that failed, and takes one from another system', () => {
-  const failed = { passed: false, tasks: [{ id: 'page-open', load: [2], ratio: 1.25, spike: [1] }, { id: 'page-flip', load: [2], ratio: 1, spike: [1] }] }
+  const failed = { passed: false, tasks: [{ id: 'page-open', load: [2], ratio: 1.25, spike: [1], same: true }, { id: 'page-flip', load: [2], ratio: 1, spike: [1], same: true }] }
   const text = pageOf((files) => {
     files['gate-2.json'] = { ...gate(), ...failed, table: 'bbb', system: 'S 2', chromium: '2.0' }
     files['gate-10.json'] = { ...gate(), ...failed, table: 'ccc' }
   })
   assert.equal(line(text, '- **Runs that failed:**'), '- **Runs that failed:** run 2 with `bbb`, run 10 with `ccc`.')
   assert.match(line(text, '| 1 |'), /M, S 1, Chromium 1\.0 .* passed/)
-  assert.match(line(text, '| 2 |'), /M, S 2, Chromium 2\.0 .*\*\*1\.250\*\*.*\*\*failed\*\*/)
+  assert.match(line(text, '| 2 |'), /M, S 2, Chromium 2\.0 .*\*\*1\.250\*\*.*\*\*failed\*\*, too slow in `page-open` \|$/)
   assert.equal(line(pageOf(), '- **Runs that failed:**'), '- **Runs that failed:** none.')
+})
+
+test('the page gives the reason of a failed run of the gate', () => {
+  const text = pageOf((files) => { const run = files['gate-1.json']; run.passed = false; run.tasks[1].same = false })
+  assert.match(line(text, '| 1 |'), /\| \*\*failed\*\*, other output in `page-flip` \|$/)
+  const both = pageOf((files) => { const run = files['gate-1.json']; run.passed = false; run.tasks[0].ratio = 2; for (const task of run.tasks) task.same = false })
+  assert.match(line(both, '| 1 |'), /\| \*\*failed\*\*, too slow in `page-open`, other output in `page-open` and `page-flip` \|$/)
 })
 
 test('the page says at which sizes the first table of a page is slower', () => {
   const start = "- **The engine's start"
-  assert.match(line(pageOf(), start), /slower than TanStack at: none\.$/)
+  assert.match(line(pageOf(), start), / By the 10% rule, we were not slower than TanStack at any of these sizes\.$/)
   assert.doesNotMatch(pageOf(), /Small tables lose/)
   const text = pageOf((files) => { const [row] = files['cold-start.json'].rows; row.hemotable = [3]; row.again.hemotable = [4] })
-  assert.match(line(text, start), /slower than TanStack at: 100 rows \(1\.50 and 2\.00\)\.$/)
+  assert.match(line(text, start), / By the 10% rule, we were slower than TanStack at 100 rows \(1\.50 and 2\.00\)\.$/)
   assert.match(line(text, '| The first table of a new page'), /\| 3 \| 0 \| \*\*1\*\* \|/)
 })
 
@@ -142,11 +162,23 @@ test('the page gives the load, and no reason for it', () => {
   assert.doesNotMatch(text, /Other apps/)
 })
 
-test('the download size is compared with what has the same features', () => {
+test('the download size is compared with what comes closest, and the page names what ours lacks', () => {
   assert.match(pageOf(), /\*\*3\.00 times as large\*\*/)
   const text = pageOf((files) => { files['size.json'].bytes.hemotable = 900 })
   assert.match(text, /\*\*0\.90 times as large\*\*/)
-  assert.doesNotMatch(text, /We lose here/)
+  assert.doesNotMatch(text, /We lose here|the same features/)
+  assert.match(line(text, '- **That part of TanStack does more**'), /headers.*nested rows.*`getRowsInDisplayOrder`.*`mergeOptions`.*atoms/)
+  assert.match(line(text, '- **"Everything"'), /headers.*none of these/)
+})
+
+test('what the page says ours lacks is there in TanStack and not in ours', () => {
+  const data = [{ a: 1 }], columns = [{ id: 'a', accessorKey: 'a' }]
+  const theirs = tanstack.constructTable({ data, columns, features: tanstack.tableFeatures({ coreReactivityFeature: store.storeReactivityBindings() }) } as any), ours = constructTable({ data, columns })
+  for (const name of ['getHeaderGroups', 'getFooterGroups', 'getRowsInDisplayOrder', 'getMaxSubRowDepth', 'atoms']) assert.deepEqual([name, name in theirs, name in ours], [name, true, false])
+  const merged: Array<string> = [], merging = (name: string) => ({ mergeOptions: (old: object, next: object) => { merged.push(name); return { ...old, ...next } } })
+  for (const table of [tanstack.constructTable({ data, columns, features: tanstack.tableFeatures({ coreReactivityFeature: store.storeReactivityBindings() }), ...merging('theirs') } as any), constructTable({ data, columns, ...merging('ours') } as any)]) table.setOptions((old: any) => ({ ...old }))
+  assert.deepEqual([...new Set(merged)], ['theirs'])
+  assert.throws(() => constructTable({ data, columns, getSubRows: () => [] } as any), /getSubRows is not supported yet/)
 })
 
 test('the page names the cases that kept-table.json does not have', () => {

@@ -35,6 +35,9 @@ export const withLists = scenariosOf(step1).map((scenario): Scenario => ({
   },
 }))
 
+/** Those of TanStack's scenarios that read only one page of a longer table. We make row objects when they are read, and TanStack makes all of them. */
+export const onePage: ReadonlyArray<string> = ['search-as-you-type', 'refresh-data', 'growing-log', 'open-and-close']
+
 /** The scenarios whose table was sorted before the clock starts. We keep that order, and the text that was copied for it. TanStack sorts again. */
 export const saved: ReadonlyArray<string> = ['search-as-you-type', 'page-flip', 'page-filter', 'page-filter-intl']
 

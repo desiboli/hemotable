@@ -33,7 +33,7 @@ export const count = (rows: ReadonlyArray<Row>): Array<number> => tally(rows.map
 export const largest = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row, i) => rows[i + 1]?.id !== row.id)
 /** Without the name of the variant. */
 export const nameOf = ({ id }: Row): string => id.split('+')[0]!
-const sizeOf = ({ size, unit }: Row) => `${size.toLocaleString('en')} ${unit}`
+export const sizeOf = ({ size, unit }: Row) => `${size.toLocaleString('en')} ${unit}`
 
 /** `label` stands after the name, and `more` is one more column at the end. */
 export function results(rows: ReadonlyArray<Row>, label: (row: Row) => string = () => '', more?: [head: string, cell: (row: Row) => string]): string {
@@ -42,6 +42,13 @@ export function results(rows: ReadonlyArray<Row>, label: (row: Row) => string = 
     const { tanstack, hemotable, ratios, changes, verdict } = judge(row)
     return [`\`${nameOf(row)}\`${label(row)}`, sizeOf(row), ...[tanstack, hemotable].map(({ ms, min, max }) => spread(ms, min, max)), ...ratios.map(faster), `${percent(changes.tanstack)} / ${percent(changes.hemotable)}`, bold(verdict, verdict !== 'ours'), ...(more ? [more[1](row)] : [])]
   }))
+}
+
+/** Says who takes how many times as long as the other. */
+export function whoTakes(ratios: ReadonlyArray<number>): string {
+  const say = (some: ReadonlyArray<number>) => (some[0]! >= 1 ? `TanStack takes ${some.map(faster).join(' and ')} times as long as we do` : `we take ${some.map((ratio) => slower(1 / ratio)).join(' and ')} times as long as TanStack`)
+  if (ratios.every((ratio) => ratio >= 1 === ratios[0]! >= 1)) return say(ratios)
+  return ratios.map((ratio, pass) => `${say([ratio])} in the ${pass ? 'second' : 'first pass'}`).join(', and ')
 }
 
 /** Names these cases, with how many times as long we take in each pass. */
