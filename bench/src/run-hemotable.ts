@@ -1,0 +1,52 @@
+// TanStack Table and our table on the same scenarios, twice each.
+// Usage: node src/run-hemotable.ts <ids|step1> <sizes|own> <out.json>
+import { mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { inTurn, load, openBrowser } from './browser.ts'
+import { scenarios } from './scenarios/index.ts'
+import { step1 } from './step1.ts'
+import type { Failure, Timing } from './browser.ts'
+
+const contenders = ['tanstack', 'hemotable'] as const
+type Contender = (typeof contenders)[number]
+export interface Row extends Record<Contender, Timing | Failure> {
+  id: string
+  title: string
+  unit: string
+  size: number
+  /** The machine's load average when the row began. */
+  load: number
+  /** The same measurements once more, to show how much they vary. */
+  again: Record<Contender, Timing | Failure>
+  /** Whether all four gave the same output. */
+  same: boolean
+}
+
+if (import.meta.main) {
+  const [ids, sizes, out] = process.argv.slice(2)
+  if (!ids || !sizes || !out) throw new Error('Usage: node src/run-hemotable.ts <ids|step1> <sizes|own> <out.json>')
+  const chosen = (ids === 'step1' ? step1 : ids.split(',')).map((id) => {
+    const scenario = scenarios.find((item) => item.id === id)
+    if (!scenario) throw new Error(`There is no scenario ${id}`)
+    return scenario
+  })
+  const { about, measure, close } = await openBrowser(contenders), rows: Array<Row> = []
+  mkdirSync(path.dirname(out), { recursive: true })
+  const show = (time: Timing | Failure) => ('error' in time ? time.error : `${time.ms.toFixed(3)} (${time.min.toFixed(3)}-${time.max.toFixed(3)}, n${time.samples})`)
+  const change = (a: Timing | Failure, b: Timing | Failure) => ('error' in a || 'error' in b ? '?' : `${((b.ms / a.ms - 1) * 100).toFixed(0)}%`)
+  let turn = 0, wrong = 0
+  for (const { id, title, unit, sizes: own } of chosen) for (const size of sizes === 'own' ? own : sizes.split(',').map(Number)) {
+    const order = inTurn(contenders, turn++), row = { id, title, unit, size, load: load(), again: {} } as Row
+    for (const role of order) row[role] = await measure(role, id, size)
+    for (const role of order) row.again[role] = await measure(role, id, size)
+    const hashes = new Set([row, row.again].flatMap((times) => contenders.map((role) => ('error' in times[role] ? NaN : times[role].hash))))
+    row.same = hashes.size === 1 && !hashes.has(NaN)
+    if (!row.same) wrong++
+    rows.push(row)
+    writeFileSync(out, JSON.stringify({ ...about, finishedAt: new Date().toISOString(), rows }, null, 1))
+    console.log([id, size, ...contenders.map((role) => `${role} ${show(row[role])} again ${change(row[role], row.again[role])}`), `load ${row.load}`, row.same ? 'same output' : 'OUTPUT DIFFERS'].join(' | '))
+  }
+  await close()
+  console.log(`${about.machine}, Chromium ${about.chromium}, TanStack ${about.tanstack}, table ${about.table}, mismatches ${wrong}`)
+  process.exitCode = wrong ? 1 : 0
+}
