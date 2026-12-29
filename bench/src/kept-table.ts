@@ -15,9 +15,10 @@ const cases: Array<[id: string, size: number, roles: Array<Role>]> = [
   // Small tables, where V8 has the least time to compile its code again.
   ...['page-open', 'core-flat', 'filter-equals', 'filter-custom', 'sort-custom'].map((id): [string, number, Array<Role>] => [id, 1_000, both]),
   ['many-tables', 100, both],
-  // What TanStack won at the largest size, or came close to.
+  // What TanStack won at the largest size in one of the runs so far, or came close to.
   ['read-values', 200_000, both], ['filter-global', 200_000, both], ['sort-custom', 100_000, both], ['filter-custom', 100_000, both],
   ['filter-includesString', 100_000, both], ['filter-includesStringSensitive', 100_000, both],
+  ['filter-arrIncludes', 100_000, both], ['filter-arrIncludesSome', 100_000, both],
 ]
 const { about, measure, close } = await openBrowser(['tanstack', 'hemotable', 'spike']), rows: Array<unknown> = []
 for (const [id, size, roles] of cases) for (const role of roles) {

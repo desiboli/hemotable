@@ -1,95 +1,82 @@
 # Results of step 1
 
-Our table against TanStack Table 9.3.8, measured on 2026-12-29. Every run gave the same output in both.
+<!-- Written by src/readme.ts from the files in this folder. Do not edit it by hand. -->
 
-| | Faster | Within noise | Slower |
-|---|---|---|---|
+Our table against TanStack Table 9.3.8, measured on 2026-12-29.
+
+|  | Faster | Within noise | Slower |
+| --- | --- | --- | --- |
 | TanStack's 42 scenarios that step 1 covers, each at its largest size | 35 | 6 | **1** |
-| The same at all of TanStack's sizes, 186 rows | 171 | 14 | **1** |
-| 7 page tasks at 10,000, 100,000 and 1,000,000 rows, 21 rows | 21 | 0 | 0 |
-| The first table of a fresh page, at 4 sizes ([below](#the-first-table-of-a-page)) | 2 | 0 | **2** |
+| **The same, with the lists `rowsById` and `flatRows` read as well** | 29 | 8 | **5** |
+| TanStack's scenarios at all their sizes, 186 rows | 171 | 14 | **1** |
+| 7 page tasks of our own, 21 rows | 21 | 0 | 0 |
+| The 4 of all these that start from saved work, without it, 14 rows | 14 | 0 | 0 |
+| The first table of a new page, at 4 sizes | 2 | 0 | **2** |
 
-**Where TanStack is faster:**
+**Which of the first two rows counts for you?** TanStack makes the lists `rowsById` and `flatRows` together with the rows of each row model. We make each list when somebody first reads it, and no scenario does. An app that never reads them does not wait for them, so the first row is fair for it. It is not fair for an app that reads them. In the second row, both lists of every row model are read. An app that reads only some of them lies in between.
 
-- **`filter-arrIncludesSome` at 100,000 rows.** We take 1.11 and 1.14 times as long. `filter-arrIncludes` and `filter-includesStringSensitive` are also slower at that size, but by too little to count.
-- **The first table of a page**, if it is small. At 100 rows ours takes 3.47 ms and TanStack's 2.16 ms. At 1,000 rows it is 3.71 ms and 3.33 ms.
+**Where TanStack is faster**, with how many times as long we take:
 
-**"Faster" and "slower" mean by more than 10% in both of two passes. Anything else is "within noise".** This rule was chosen after a first look at the results. The rule before it compared the gap with how much the two passes differed, and it hid a clear loss (`sort-custom` at 100,000 rows then) because both libraries had drifted in the same direction. The first table of a page was measured in one pass.
+- **In its scenarios, at any size:** `filter-arrIncludesSome` at 100,000 rows (1.11 and 1.14).
+- **With both lists read:** `paginate` at 200,000 rows (13.89 and 13.92), `filter-includesStringSensitive` at 100,000 rows (1.24 and 1.22), `filter-arrIncludes` at 100,000 rows (1.22 and 1.17), `filter-arrIncludesAll` at 100,000 rows (1.12 and 1.18), `filter-arrIncludesSome` at 100,000 rows (1.21 and 1.30).
+- **In the page tasks:** none.
+- **Without saved work:** none.
+- **In the first table of a new page:** 100 rows (1.61), 1,000 rows (1.12).
+
+**"Faster" and "slower" mean by more than 10% in both of two passes.** Anything else is "within noise". We were slower by more than that in only one of the passes in these cases:
+
+- **In its scenarios, at any size:** `filter-includesStringSensitive` at 100,000 rows (1.07 and 1.12), `filter-arrIncludes` at 100,000 rows (1.12 and 1.01), `filter-startsWith` at 50,000 rows (1.13 and 0.80).
+- **With both lists read:** none.
+
+This rule was chosen after a first look at the results. The rule before it compared the gap with how much the two passes differed, and it hid a clear loss (`sort-custom` at that time), because both libraries had drifted in the same direction. The first table of a new page was measured in one pass.
 
 ## How it was measured
 
-| | |
-|---|---|
-| Machine | Apple M3 Max with 14 cores, 36 GB, macOS (Darwin 27.2.0), on mains power |
-| Browser | Chromium 161.0.8219.4, headless (Playwright 1.66.1) |
+|  |  |
+| --- | --- |
+| Machine | Apple M3 Max, 36 GB, 14 cores, Darwin 27.2.0 |
+| Browser | Chromium 161.0.8219.4, headless, started by Playwright |
 | TanStack | `@tanstack/table-core` 9.3.8 from npm |
-| Our table | commit `e0719e2` |
-| Load average | 2.42 to 6.14. Other apps were open, so the machine was not fully idle. Each row in the raw data has its own load |
 
-- **TanStack's harness.** The scenarios, the TanStack driver, warm-up, sampling and output hashing are TanStack's own and unchanged. [Our driver](../../src/drivers/hemotable.ts) is one call. The page tasks are ours ([`pages.ts`](../../src/scenarios/pages.ts)).
-- **Same conditions.** Both run in the same browser, on the same data, each case in a new page. They take turns going first.
+| Table on this page | Our table | Started (UTC) | Load | TanStack's second pass differed, middle / most | Ours differed, middle / most | We went first, in the first and second pass |
+| --- | --- | --- | --- | --- | --- | --- |
+| TanStack's scenarios | `e0719e2` | 2026-12-29 19:51 | 2.42 to 5.84 | 2% / 49% | 2% / 25% | 93 and 93 of 186. At the largest size 39 and 39 of 42 |
+| With both lists read | `1285b96` | 2026-12-29 20:36 | 2.16 to 5.73 | 3% / 22% | 2% / 25% | 21 and 21 of 42. At the largest size 21 and 21 of 42 |
+| Page tasks | `e0719e2` | 2026-12-29 19:47 | 4.01 to 5.13 | 1% / 2% | 1% / 11% | 10 and 10 of 21. At the largest size 3 and 3 of 7 |
+| Without saved work | `1285b96` | 2026-12-29 20:39 | 3.23 to 5.52 | 2% / 13% | 1% / 7% | 7 and 7 of 14. At the largest size 2 and 2 of 4 |
+| The first table of a page | `e0719e2` | 2026-12-29 20:00 | 5.12 to 5.69 |  |  |  |
+| The harness and compiled code | `e0719e2` | 2026-12-29 20:00 | 2.92 to 6.14 |  |  |  |
+
+- **Other apps were open**, so the machine was not fully idle. Each row in the files has its own load.
+- **TanStack's harness.** The scenarios, the TanStack driver, warm-up, sampling and output hashing are TanStack's own and unchanged. [Our driver](../../src/drivers/hemotable.ts) is one call. The page tasks ([`pages.ts`](../../src/scenarios/pages.ts)) and the stricter variants ([`variants.ts`](../../src/variants.ts)) are ours.
+- **Same conditions.** Both run in the same browser, on the same data, each case in a new page.
+- **Turns.** They take turns going first, and in the second pass the other one goes first. **Not yet in these tables: TanStack's scenarios, Page tasks.** There the same one went first in both passes, and the last column shows how often it was ours.
 - **Times** are the median of 5 to 40 samples in milliseconds, with the smallest and largest sample behind it. Every sample uses a new table.
-- **Two passes.** Each case ran twice. The tables show the times of the first pass and the ratios of both. Ratios are rounded down.
-- **Repeat runs of TanStack** differed by 2% in the middle. The largest differences were 49% (`sort-multi` at 1,000 rows) and 41% (`core-flat` at 50,000 and `growing-log` at 1,000). In the page tasks the largest was 2%.
+- **Two passes.** The tables show the times of the first pass and the ratios of both. Ratios are never rounded in our favor.
+- **Output.** Both returned the same in all 263 rows of the four large tables. For `read-values` and `open-and-close` this proves little, because they return only a count.
 
-Run it again, from `bench/`:
+Run it again, from `bench/`. The second command takes every measurement in order and writes this page:
 
 ```sh
 npm ci && npx playwright install chromium
-node --test 'test/*.test.ts'
-node src/run-hemotable.ts page-open,page-sort-number,page-sort-text,page-flip,page-filter,page-sort-intl,page-filter-intl 10000,100000,1000000 out/step-1/pages.json
-node src/run-hemotable.ts step1 own out/step-1/scenarios.json
-node src/cold-start.ts out/step-1/cold-start.json
-node src/kept-table.ts out/step-1/kept-table.json
-node src/gate.ts out/step-1/gate-10.json
-node src/summary.ts out/step-1/pages.json out/step-1/scenarios.json    # prints the two large tables below
+npm run measure
 ```
-
-## Page tasks
-
-What a person waits for in a table that shows 50 rows at a time. Only those 50 rows are read.
-
-- **`page-flip` uses saved work.** The column was sorted before the clock started, and we keep its order. TanStack sorts again. It says nothing about a first sort.
-- **`page-filter`** types four letters into a table that was sorted before the clock started.
-- **The `-intl` tasks** are `page-sort-text` and `page-filter` with accents in the names. We gain less there, because JavaScript has to lower-case such text before the engine gets it.
-
-| Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster |
-|---|---|---|---|---|---|---|---|
-| `page-open` | 10,000 rows | 7.642 (7.335 to 7.930) | 1.385 (1.182 to 1.680) | 5.51 | 6.20 | 0% / 11% | ours |
-| `page-open` | 100,000 rows | 77.855 (75.920 to 78.295) | 11.500 (10.600 to 11.715) | 6.76 | 7.06 | 1% / 3% | ours |
-| `page-open` | 1,000,000 rows | 1137.625 (1117.635 to 1165.830) | 106.560 (105.685 to 108.275) | 10.67 | 10.90 | 1% / 1% | ours |
-| `page-sort-number` | 10,000 rows | 4.152 (3.980 to 4.435) | 0.347 (0.328 to 0.384) | 11.97 | 12.42 | 2% / 2% | ours |
-| `page-sort-number` | 100,000 rows | 44.777 (42.680 to 48.780) | 2.818 (2.630 to 2.980) | 15.89 | 15.65 | 1% / 0% | ours |
-| `page-sort-number` | 1,000,000 rows | 565.145 (545.050 to 582.490) | 32.215 (28.015 to 38.665) | 17.54 | 17.97 | 1% / 1% | ours |
-| `page-sort-text` | 10,000 rows | 6.457 (6.230 to 6.660) | 1.135 (1.030 to 1.263) | 5.68 | 5.78 | 1% / 3% | ours |
-| `page-sort-text` | 100,000 rows | 70.235 (69.745 to 74.205) | 10.465 (9.435 to 10.890) | 6.71 | 6.98 | 2% / 2% | ours |
-| `page-sort-text` | 1,000,000 rows | 1095.950 (1084.670 to 1099.845) | 106.850 (104.045 to 107.270) | 10.25 | 10.16 | 1% / 1% | ours |
-| `page-flip` | 10,000 rows | 5.380 (5.275 to 5.620) | 0.076 (0.070 to 0.080) | 70.60 | 72.37 | 0% / 2% | ours |
-| `page-flip` | 100,000 rows | 63.220 (62.850 to 63.710) | 0.275 (0.271 to 0.279) | 229.89 | 236.65 | 0% / 3% | ours |
-| `page-flip` | 1,000,000 rows | 918.445 (910.380 to 929.615) | 2.730 (2.700 to 2.765) | 336.42 | 344.62 | 1% / 2% | ours |
-| `page-filter` | 10,000 rows | 6.015 (5.915 to 6.655) | 0.907 (0.817 to 1.078) | 6.63 | 6.70 | 0% / 1% | ours |
-| `page-filter` | 100,000 rows | 67.550 (62.060 to 73.990) | 9.060 (8.775 to 9.865) | 7.45 | 7.20 | 2% / 6% | ours |
-| `page-filter` | 1,000,000 rows | 779.930 (733.805 to 840.550) | 85.520 (83.420 to 87.000) | 9.11 | 9.07 | 1% / 0% | ours |
-| `page-sort-intl` | 10,000 rows | 6.320 (6.135 to 6.485) | 3.365 (3.020 to 3.650) | 1.87 | 1.89 | 1% / 1% | ours |
-| `page-sort-intl` | 100,000 rows | 66.735 (66.205 to 68.030) | 26.182 (24.390 to 27.120) | 2.54 | 2.51 | 1% / 0% | ours |
-| `page-sort-intl` | 1,000,000 rows | 1052.380 (1024.915 to 1055.760) | 283.960 (280.610 to 287.785) | 3.70 | 3.60 | 2% / 1% | ours |
-| `page-filter-intl` | 10,000 rows | 6.485 (5.965 to 6.650) | 3.103 (2.790 to 3.415) | 2.09 | 2.06 | 0% / 1% | ours |
-| `page-filter-intl` | 100,000 rows | 58.125 (57.145 to 61.565) | 23.703 (22.595 to 24.875) | 2.45 | 2.43 | 2% / 3% | ours |
-| `page-filter-intl` | 1,000,000 rows | 792.065 (754.420 to 805.655) | 254.735 (250.000 to 258.040) | 3.10 | 3.07 | 0% / 1% | ours |
 
 ## TanStack's scenarios
 
-- **`growing-log`** is the largest win because new data costs us nothing until it is read, and the scenario reads one page.
+- **No scenario reads `rowsById` or `flatRows`.** Where a scenario makes rows while the clock runs, TanStack's time includes making these lists, and ours does not. The [next table](#with-both-lists-read) has the times with both.
+- **`search-as-you-type` starts from saved work.** The table was sorted by name before the clock starts. We keep the order of all names and the copy of their text, and only look up which rows match. TanStack sorts the rows that match again with each letter. The times [without saved work](#without-saved-work) are further down.
+- **`growing-log`:** new data costs us nothing until it is read, and the scenario reads one page. So most of this gain is work put off: with both lists read, TanStack takes only 1.13 and 1.10 times as long as we do.
 - **`server-side-list`** registers row selection in TanStack, as the scenario asks. Our table does not have that yet. Nothing in the scenario reads it.
 - **`many-tables` and `open-and-close`** count tables, not rows.
 
 | Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster |
-|---|---|---|---|---|---|---|---|
-| `search-as-you-type` | 100 rows | 0.233 (0.211 to 0.253) | 0.176 (0.160 to 0.188) | 1.32 | 1.26 | 2% / 3% | ours |
-| `search-as-you-type` | 1,000 rows | 1.670 (1.598 to 1.735) | 0.374 (0.340 to 0.411) | 4.46 | 4.52 | 1% / 2% | ours |
-| `search-as-you-type` | 10,000 rows | 12.455 (12.235 to 12.690) | 1.555 (1.442 to 1.853) | 8.00 | 8.18 | 0% / 2% | ours |
-| `search-as-you-type` | 50,000 rows | 62.785 (59.230 to 65.515) | 7.080 (6.850 to 7.800) | 8.86 | 8.73 | 2% / 1% | ours |
-| `search-as-you-type` | 100,000 rows | 129.830 (127.190 to 131.685) | 16.763 (16.360 to 17.005) | 7.74 | 7.90 | 0% / 2% | ours |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `search-as-you-type` (saved work) | 100 rows | 0.233 (0.211 to 0.253) | 0.176 (0.160 to 0.188) | 1.32 | 1.26 | 2% / 3% | ours |
+| `search-as-you-type` (saved work) | 1,000 rows | 1.670 (1.598 to 1.735) | 0.374 (0.340 to 0.411) | 4.46 | 4.52 | 1% / 2% | ours |
+| `search-as-you-type` (saved work) | 10,000 rows | 12.455 (12.235 to 12.690) | 1.555 (1.442 to 1.853) | 8.00 | 8.18 | 0% / 2% | ours |
+| `search-as-you-type` (saved work) | 50,000 rows | 62.785 (59.230 to 65.515) | 7.080 (6.850 to 7.800) | 8.86 | 8.73 | 2% / 1% | ours |
+| `search-as-you-type` (saved work) | 100,000 rows | 129.830 (127.190 to 131.685) | 16.763 (16.360 to 17.005) | 7.74 | 7.90 | 0% / 2% | ours |
 | `server-side-list` | 10 rows per page | 0.597 (0.483 to 0.730) | 0.331 (0.296 to 0.354) | 1.80 | 1.80 | 2% / 2% | ours |
 | `server-side-list` | 50 rows per page | 1.809 (1.597 to 1.950) | 0.898 (0.842 to 0.987) | 2.01 | 2.00 | 0% / 0% | ours |
 | `server-side-list` | 100 rows per page | 3.107 (2.945 to 3.315) | 1.505 (1.252 to 1.740) | 2.06 | 1.98 | 2% / 6% | ours |
@@ -272,73 +259,186 @@ What a person waits for in a table that shows 50 rows at a time. Only those 50 r
 | `filter-inDateRange` | 50,000 rows | 3.487 (2.645 to 4.500) | 2.530 (1.975 to 3.070) | 1.37 | 1.29 | 8% / 2% | ours |
 | `filter-inDateRange` | 100,000 rows | 6.195 (5.105 to 6.945) | 4.125 (3.405 to 5.385) | 1.50 | 1.40 | 4% / 11% | ours |
 
+## With both lists read
+
+The same scenarios at their largest size. Both libraries also read `rowsById` and `flatRows` of every row model that the scenario asks for, while the clock runs. The last column has the ratios of the table above.
+
+**TanStack does some of this before the clock starts.** Many scenarios make all rows there, and TanStack makes their two lists with them. We make those lists when the scenario reads them, so for us they are on the clock. `paginate` shows it most: it only turns pages, but we make the lists of all rows for it, and take 13.89 and 13.92 times as long as TanStack.
+
+| Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster | Without the lists |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `search-as-you-type` (saved work) | 100,000 rows | 138.690 (133.875 to 142.910) | 21.185 (20.630 to 21.575) | 6.54 | 6.28 | 3% / 1% | ours | 7.74 and 7.90 |
+| `server-side-list` | 500 rows per page | 10.425 (9.925 to 11.020) | 5.638 (5.455 to 5.835) | 1.84 | 1.82 | 2% / 3% | ours | 2.00 and 2.08 |
+| `refresh-data` | 100,000 rows | 123.145 (101.540 to 125.705) | 30.095 (29.880 to 30.930) | 4.09 | 3.54 | 13% / 0% | ours | 4.92 and 5.97 |
+| `growing-log` | 100,000 rows at start | 63.625 (62.530 to 64.040) | 55.865 (50.985 to 59.680) | 1.13 | 1.10 | 1% / 2% | ours | 151.41 and 156.19 |
+| `many-tables` | 250 tables | 16.640 (16.340 to 16.955) | 8.560 (8.265 to 9.535) | 1.94 | 1.91 | 2% / 0% | ours | 1.78 and 1.77 |
+| `open-and-close` | 250 times opened | 139.655 (138.820 to 142.050) | 44.960 (43.940 to 45.675) | 3.10 | 3.10 | 1% / 1% | ours | 3.99 and 4.10 |
+| `core-flat` | 200,000 rows | 10.260 (9.690 to 11.300) | 6.820 (5.930 to 7.740) | 1.50 | 1.17 | 22% / 0% | ours | 2.42 and 2.29 |
+| `read-values` | 200,000 rows | 22.540 (22.325 to 24.510) | 15.010 (14.695 to 15.755) | 1.50 | 1.50 | 1% / 1% | ours | 1.67 and 1.62 |
+| `filter-columns` | 200,000 rows | 23.460 (22.540 to 25.490) | 22.585 (20.105 to 25.210) | 1.03 | 1.07 | 3% / 1% | **within noise** | 1.09 and 1.13 |
+| `filter-global` | 200,000 rows | 44.620 (43.005 to 46.450) | 42.450 (40.855 to 44.655) | 1.05 | 1.02 | 3% / 0% | **within noise** | 1.05 and 1.05 |
+| `sort-multi` | 200,000 rows | 267.545 (264.990 to 272.970) | 34.567 (34.030 to 39.430) | 7.73 | 7.42 | 2% / 2% | ours | 7.61 and 7.73 |
+| `paginate` | 200,000 rows | 0.261 (0.259 to 0.299) | 3.623 (3.575 to 3.740) | 0.07 | 0.07 | 0% / 0% | **TanStack** | 1.44 and 1.45 |
+| `sort-alphanumeric` | 100,000 rows | 80.640 (78.945 to 84.815) | 9.770 (9.225 to 10.605) | 8.25 | 8.46 | 1% / 3% | ours | 8.49 and 8.53 |
+| `sort-alphanumericCaseSensitive` | 100,000 rows | 90.020 (88.320 to 91.650) | 9.718 (8.785 to 10.120) | 9.26 | 9.46 | 1% / 3% | ours | 9.48 and 9.49 |
+| `sort-text` | 100,000 rows | 70.860 (68.685 to 74.660) | 13.515 (12.430 to 14.065) | 5.24 | 5.90 | 14% / 1% | ours | 5.17 and 5.15 |
+| `sort-textCaseSensitive` | 100,000 rows | 85.385 (82.020 to 88.710) | 13.575 (12.525 to 14.175) | 6.28 | 6.55 | 6% / 2% | ours | 6.18 and 6.21 |
+| `sort-datetime` | 100,000 rows | 46.495 (45.640 to 47.190) | 5.895 (5.495 to 6.510) | 7.88 | 8.18 | 0% / 3% | ours | 8.53 and 8.83 |
+| `sort-basic` | 100,000 rows | 41.560 (40.680 to 42.725) | 5.900 (5.440 to 6.250) | 7.04 | 6.84 | 1% / 2% | ours | 7.49 and 7.65 |
+| `sort-custom` | 100,000 rows | 80.400 (77.865 to 83.485) | 49.725 (48.745 to 53.105) | 1.61 | 1.57 | 2% / 0% | ours | 1.69 and 1.68 |
+| `filter-includesString` | 100,000 rows | 7.775 (6.940 to 9.490) | 7.368 (6.695 to 8.020) | 1.05 | 1.10 | 5% / 1% | **within noise** | 1.11 and 1.14 |
+| `filter-includesStringSensitive` | 100,000 rows | 6.150 (5.365 to 7.410) | 7.588 (6.320 to 7.985) | 0.81 | 0.82 | 1% / 1% | **TanStack** | 0.93 and 0.89 |
+| `filter-equalsString` | 100,000 rows | 6.435 (5.385 to 7.550) | 3.580 (3.325 to 5.760) | 1.79 | 1.50 | 5% / 25% | ours | 1.46 and 1.55 |
+| `filter-equals` | 100,000 rows | 5.715 (4.570 to 7.580) | 3.292 (2.280 to 4.530) | 1.73 | 2.31 | 1% / 24% | ours | 1.93 and 1.95 |
+| `filter-weakEquals` | 100,000 rows | 5.815 (4.525 to 7.145) | 4.145 (2.335 to 4.765) | 1.40 | 1.84 | 6% / 19% | ours | 1.42 and 1.67 |
+| `filter-inNumberRange` | 100,000 rows | 7.065 (6.055 to 8.870) | 3.430 (2.905 to 4.450) | 2.05 | 2.23 | 9% / 0% | ours | 2.19 and 2.63 |
+| `filter-arrIncludes` | 100,000 rows | 5.715 (4.990 to 7.225) | 6.918 (5.670 to 7.825) | 0.82 | 0.85 | 7% / 3% | **TanStack** | 0.89 and 0.99 |
+| `filter-arrIncludesAll` | 100,000 rows | 7.435 (6.205 to 8.560) | 8.310 (7.235 to 9.250) | 0.89 | 0.84 | 5% / 0% | **TanStack** | 1.20 and 1.12 |
+| `filter-arrIncludesSome` | 100,000 rows | 6.282 (5.540 to 7.635) | 7.560 (6.545 to 9.300) | 0.83 | 0.77 | 3% / 10% | **TanStack** | 0.90 and 0.88 |
+| `filter-custom` | 100,000 rows | 12.152 (10.335 to 13.150) | 9.540 (8.820 to 10.805) | 1.27 | 0.97 | 21% / 2% | **within noise** | 1.20 and 1.09 |
+| `filter-equalsStringSensitive` | 100,000 rows | 6.325 (5.375 to 7.605) | 3.090 (2.520 to 5.230) | 2.04 | 1.68 | 3% / 17% | ours | 1.35 and 1.48 |
+| `filter-startsWith` | 100,000 rows | 9.142 (6.840 to 11.430) | 7.392 (5.540 to 9.175) | 1.23 | 1.05 | 1% / 15% | **within noise** | 1.27 and 1.15 |
+| `filter-endsWith` | 100,000 rows | 5.290 (4.755 to 6.930) | 5.718 (4.450 to 7.570) | 0.92 | 1.00 | 14% / 5% | **within noise** | 1.21 and 1.21 |
+| `filter-empty` | 100,000 rows | 6.840 (5.740 to 8.170) | 7.167 (5.220 to 9.615) | 0.95 | 1.07 | 1% / 11% | **within noise** | 1.04 and 1.08 |
+| `filter-notEmpty` | 100,000 rows | 6.965 (5.925 to 8.115) | 7.037 (5.105 to 7.785) | 0.98 | 1.01 | 6% / 3% | **within noise** | 1.10 and 1.25 |
+| `filter-arrHas` | 100,000 rows | 6.895 (5.285 to 7.410) | 3.000 (2.720 to 4.860) | 2.29 | 1.74 | 6% / 23% | ours | 1.65 and 1.81 |
+| `filter-between` | 100,000 rows | 8.000 (6.790 to 8.810) | 3.465 (2.965 to 4.600) | 2.30 | 2.34 | 0% / 2% | ours | 2.61 and 2.51 |
+| `filter-betweenInclusive` | 100,000 rows | 7.870 (6.830 to 9.005) | 3.430 (2.930 to 4.835) | 2.29 | 2.19 | 3% / 1% | ours | 2.59 and 2.66 |
+| `filter-greaterThan` | 100,000 rows | 7.930 (6.870 to 10.025) | 3.505 (2.900 to 4.720) | 2.26 | 2.18 | 6% / 2% | ours | 2.75 and 2.65 |
+| `filter-greaterThanOrEqualTo` | 100,000 rows | 6.920 (6.380 to 8.825) | 3.450 (2.830 to 4.660) | 2.00 | 2.27 | 13% / 0% | ours | 2.54 and 2.55 |
+| `filter-lessThan` | 100,000 rows | 7.813 (6.630 to 9.075) | 3.445 (2.910 to 4.720) | 2.26 | 2.17 | 2% / 2% | ours | 2.46 and 2.40 |
+| `filter-lessThanOrEqualTo` | 100,000 rows | 7.923 (6.205 to 8.675) | 3.405 (2.970 to 4.610) | 2.32 | 2.30 | 0% / 1% | ours | 2.46 and 2.60 |
+| `filter-inDateRange` | 100,000 rows | 6.115 (5.050 to 6.935) | 4.345 (3.735 to 5.580) | 1.40 | 1.43 | 3% / 1% | ours | 1.50 and 1.40 |
+
+## Page tasks
+
+What a person waits for in a table that shows 50 rows at a time. Only the rows on the page are read, and neither of the two lists.
+
+- **`page-flip` starts from saved work.** The column was sorted before the clock starts. We keep the order and read it backwards. TanStack sorts again. It says nothing about a first sort.
+- **`page-filter` and `page-filter-intl` start from saved work.** They type four letters into a table that was sorted before the clock starts. We keep that order. TanStack sorts the rows that match again with each letter.
+- **The `-intl` tasks** have accents in the names. We gain less there, because JavaScript has to lower-case such text before the engine gets it.
+
+| Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `page-open` | 10,000 rows | 7.642 (7.335 to 7.930) | 1.385 (1.182 to 1.680) | 5.51 | 6.20 | 0% / 11% | ours |
+| `page-open` | 100,000 rows | 77.855 (75.920 to 78.295) | 11.500 (10.600 to 11.715) | 6.76 | 7.06 | 1% / 3% | ours |
+| `page-open` | 1,000,000 rows | 1137.625 (1117.635 to 1165.830) | 106.560 (105.685 to 108.275) | 10.67 | 10.90 | 1% / 1% | ours |
+| `page-sort-number` | 10,000 rows | 4.152 (3.980 to 4.435) | 0.347 (0.328 to 0.384) | 11.97 | 12.42 | 2% / 2% | ours |
+| `page-sort-number` | 100,000 rows | 44.777 (42.680 to 48.780) | 2.818 (2.630 to 2.980) | 15.89 | 15.65 | 1% / 0% | ours |
+| `page-sort-number` | 1,000,000 rows | 565.145 (545.050 to 582.490) | 32.215 (28.015 to 38.665) | 17.54 | 17.97 | 1% / 1% | ours |
+| `page-sort-text` | 10,000 rows | 6.457 (6.230 to 6.660) | 1.135 (1.030 to 1.263) | 5.68 | 5.78 | 1% / 3% | ours |
+| `page-sort-text` | 100,000 rows | 70.235 (69.745 to 74.205) | 10.465 (9.435 to 10.890) | 6.71 | 6.98 | 2% / 2% | ours |
+| `page-sort-text` | 1,000,000 rows | 1095.950 (1084.670 to 1099.845) | 106.850 (104.045 to 107.270) | 10.25 | 10.16 | 1% / 1% | ours |
+| `page-flip` (saved work) | 10,000 rows | 5.380 (5.275 to 5.620) | 0.076 (0.070 to 0.080) | 70.60 | 72.37 | 0% / 2% | ours |
+| `page-flip` (saved work) | 100,000 rows | 63.220 (62.850 to 63.710) | 0.275 (0.271 to 0.279) | 229.89 | 236.65 | 0% / 3% | ours |
+| `page-flip` (saved work) | 1,000,000 rows | 918.445 (910.380 to 929.615) | 2.730 (2.700 to 2.765) | 336.42 | 344.62 | 1% / 2% | ours |
+| `page-filter` (saved work) | 10,000 rows | 6.015 (5.915 to 6.655) | 0.907 (0.817 to 1.078) | 6.63 | 6.70 | 0% / 1% | ours |
+| `page-filter` (saved work) | 100,000 rows | 67.550 (62.060 to 73.990) | 9.060 (8.775 to 9.865) | 7.45 | 7.20 | 2% / 6% | ours |
+| `page-filter` (saved work) | 1,000,000 rows | 779.930 (733.805 to 840.550) | 85.520 (83.420 to 87.000) | 9.11 | 9.07 | 1% / 0% | ours |
+| `page-sort-intl` | 10,000 rows | 6.320 (6.135 to 6.485) | 3.365 (3.020 to 3.650) | 1.87 | 1.89 | 1% / 1% | ours |
+| `page-sort-intl` | 100,000 rows | 66.735 (66.205 to 68.030) | 26.182 (24.390 to 27.120) | 2.54 | 2.51 | 1% / 0% | ours |
+| `page-sort-intl` | 1,000,000 rows | 1052.380 (1024.915 to 1055.760) | 283.960 (280.610 to 287.785) | 3.70 | 3.60 | 2% / 1% | ours |
+| `page-filter-intl` (saved work) | 10,000 rows | 6.485 (5.965 to 6.650) | 3.103 (2.790 to 3.415) | 2.09 | 2.06 | 0% / 1% | ours |
+| `page-filter-intl` (saved work) | 100,000 rows | 58.125 (57.145 to 61.565) | 23.703 (22.595 to 24.875) | 2.45 | 2.43 | 2% / 3% | ours |
+| `page-filter-intl` (saved work) | 1,000,000 rows | 792.065 (754.420 to 805.655) | 254.735 (250.000 to 258.040) | 3.10 | 3.07 | 0% / 1% | ours |
+
+## Without saved work
+
+The scenarios that are labelled above, with our table told to give up all that its engine holds (`dispose()`) just before the clock starts. It then copies and sorts everything again, and it also has to start its engine again from the compiled code. TanStack has nothing to give up and does the same as before. Both keep the values that they have read from the records. The last column has the ratios with saved work.
+
+No other scenario starts from saved work of ours. [A test](../../test/variants.test.ts) looks for anything left in the engine before the clock starts. It also finds `refresh-data`, but there each step sets new data, which takes all of it away.
+
+| Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster | With saved work |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `search-as-you-type` | 100 rows | 0.219 (0.204 to 0.235) | 0.183 (0.169 to 0.198) | 1.19 | 1.17 | 2% / 3% | ours | 1.32 and 1.26 |
+| `search-as-you-type` | 1,000 rows | 1.686 (1.597 to 1.800) | 0.466 (0.428 to 0.518) | 3.61 | 3.76 | 2% / 5% | ours | 4.46 and 4.52 |
+| `search-as-you-type` | 10,000 rows | 12.618 (12.255 to 12.790) | 2.575 (2.450 to 2.915) | 4.89 | 4.88 | 0% / 0% | ours | 8.00 and 8.18 |
+| `search-as-you-type` | 50,000 rows | 61.995 (60.475 to 65.350) | 11.915 (11.630 to 12.595) | 5.20 | 5.12 | 1% / 1% | ours | 8.86 and 8.73 |
+| `search-as-you-type` | 100,000 rows | 131.690 (130.750 to 135.415) | 27.083 (26.815 to 27.395) | 4.86 | 5.00 | 4% / 1% | ours | 7.74 and 7.90 |
+| `page-flip` | 10,000 rows | 5.630 (5.260 to 5.900) | 0.947 (0.900 to 1.018) | 5.94 | 5.82 | 2% / 0% | ours | 70.60 and 72.37 |
+| `page-flip` | 100,000 rows | 65.770 (64.760 to 69.135) | 9.750 (9.475 to 10.060) | 6.74 | 6.50 | 2% / 2% | ours | 229.89 and 236.65 |
+| `page-flip` | 1,000,000 rows | 959.545 (945.735 to 990.030) | 100.750 (100.215 to 103.355) | 9.52 | 9.58 | 1% / 1% | ours | 336.42 and 344.62 |
+| `page-filter` | 10,000 rows | 6.042 (5.915 to 6.525) | 1.198 (1.050 to 1.360) | 5.04 | 5.16 | 2% / 0% | ours | 6.63 and 6.70 |
+| `page-filter` | 100,000 rows | 79.950 (71.255 to 97.235) | 12.870 (11.430 to 13.240) | 6.21 | 5.80 | 13% / 7% | ours | 7.45 and 7.20 |
+| `page-filter` | 1,000,000 rows | 803.395 (747.855 to 856.485) | 109.675 (105.760 to 114.205) | 7.32 | 7.51 | 1% / 1% | ours | 9.11 and 9.07 |
+| `page-filter-intl` | 10,000 rows | 6.450 (6.135 to 6.995) | 3.213 (3.050 to 3.575) | 2.00 | 1.92 | 2% / 7% | ours | 2.09 and 2.06 |
+| `page-filter-intl` | 100,000 rows | 61.620 (59.425 to 73.020) | 27.110 (25.085 to 27.270) | 2.27 | 2.27 | 0% / 0% | ours | 2.45 and 2.43 |
+| `page-filter-intl` | 1,000,000 rows | 812.690 (795.260 to 836.750) | 278.705 (276.140 to 289.290) | 2.91 | 2.87 | 1% / 0% | ours | 3.10 and 3.07 |
+
 ## The first table of a page
 
-Our table compiles and starts its engine the first time a page sorts or searches. That is part of the first `page-open` a visitor sees, but **the tables above do not show it**: the harness warms up for at least 150 ms first. So it was measured on its own, in 25 new pages per contender and size, one run each, without a warm-up. The table is opened, sorted by name, and 50 rows are read.
+Our table compiles and starts its engine the first time a page sorts or searches. That is part of the first `page-open` a visitor sees, but **the tables above do not show it**, because the harness warms up first. So it was measured on its own, in 25 new pages per contender and size, one run each, without a warm-up. The table is opened, sorted by name, and its first page is read.
 
-| Rows | TanStack, ms | Ours, ms | Of which the engine's start, ms | TanStack ÷ ours |
-|---|---|---|---|---|
+| Rows | TanStack, ms | Ours, ms | The engine's start alone, ms | TanStack ÷ ours |
+| --- | --- | --- | --- | --- |
 | 100 | 2.155 (2.020 to 2.445) | 3.465 (3.265 to 3.735) | 1.375 (1.315 to 1.540) | **0.62** |
 | 1,000 | 3.325 (3.130 to 3.630) | 3.710 (3.465 to 4.090) | 1.360 (1.230 to 1.450) | **0.89** |
 | 10,000 | 8.925 (8.565 to 9.660) | 5.270 (4.960 to 5.945) | 1.360 (1.305 to 1.565) | 1.69 |
 | 100,000 | 97.130 (94.045 to 99.310) | 20.600 (20.005 to 22.040) | 1.375 (1.300 to 1.605) | 4.71 |
 
-- **At 100 rows we lose**, by 1.3 ms. That is the engine's start.
-- **At 1,000 rows we lose** by 0.4 ms. In an earlier run, on commit `96f6fdd`, the ratio was 0.94, so it is close.
-- The engine's start was timed in pages of its own, so it is not an exact part of the time next to it. Downloading and parsing the script is in none of these numbers.
+- **Small tables lose** what the engine's start takes.
+- The start was timed in pages of its own, so it is not an exact part of the time next to it. Downloading and parsing the script is in none of these numbers.
 
-## The harness costs small cases compiled code
+## The harness and compiled code
 
-The harness forces a garbage collection before each sample. If no table is alive at that moment, V8 throws away compiled code that was made for tables, and the sample runs partly in slower code. V8's own trace (`--trace-deopt`) showed this for both libraries in `core-flat` at 1,000 rows, and showed none of it with one table kept alive.
+The harness forces a garbage collection before each sample. If no table is alive at that moment, V8 throws away compiled code that was made for tables, and the sample runs partly in slower code. V8's own trace (`--trace-deopt`) showed this for both libraries in `core-flat`, and showed none of it with one table kept alive.
 
-An app has a table on screen, so it should not see this. TanStack's harness was not changed for it, and **all results above include it**. It costs us more than TanStack in the small cases. In each cell: as measured → with one used table kept alive (how many times as long the first took). Medians of three pages each, in ms.
+An app has a table on screen, so it should not see this. TanStack's harness was not changed for it, and **all results above include it**. In each cell: as measured → with one used table kept alive (how many times as long the first took). Medians of 3 pages each, in ms.
 
-| Scenario | Size | TanStack | Ours | Spike |
-|---|---|---|---|---|
-| `page-open` | 100,000 | 81.025 → 80.350 (1.01) | 11.615 → 11.535 (1.01) | 10.885 → 11.145 (0.98) |
-| `page-sort-number` | 100,000 | 45.993 → 46.250 (0.99) | 2.890 → 2.905 (0.99) | 3.840 → 4.420 (0.87) |
-| `page-sort-text` | 100,000 | 73.115 → 71.285 (1.03) | 11.007 → 10.815 (1.02) | 11.025 → 10.745 (1.03) |
-| `page-flip` | 100,000 | 65.385 → 64.355 (1.02) | 0.280 → 0.276 (1.01) | 0.430 → 0.427 (1.01) |
-| `page-filter` | 100,000 | 70.595 → 70.945 (1.00) | 9.705 → 9.570 (1.01) | 10.155 → 9.885 (1.03) |
-| `page-open` | 1,000 | 1.429 → 1.435 (1.00) | 0.261 → 0.256 (1.02) | |
-| `core-flat` | 1,000 | 0.099 → 0.080 (1.24) | 0.019 → 0.011 (1.71) | |
-| `filter-equals` | 1,000 | 0.079 → 0.071 (1.11) | 0.031 → 0.022 (1.44) | |
-| `filter-custom` | 1,000 | 0.140 → 0.113 (1.24) | 0.129 → 0.086 (1.50) | |
-| `sort-custom` | 1,000 | 0.536 → 0.517 (1.04) | 0.478 → 0.360 (1.33) | |
-| `many-tables` | 100 | 7.080 → 6.153 (1.15) | 4.315 → 2.995 (1.44) | |
-| `read-values` | 200,000 | 23.225 → 30.317 (0.77) | 14.095 → 15.480 (0.91) | |
-| `filter-global` | 200,000 | 43.337 → 44.340 (0.98) | 41.532 → 37.582 (1.11) | |
-| `sort-custom` | 100,000 | 79.070 → 80.845 (0.98) | 47.375 → 48.550 (0.98) | |
-| `filter-custom` | 100,000 | 10.152 → 11.610 (0.87) | 9.050 → 8.360 (1.08) | |
-| `filter-includesString` | 100,000 | 8.150 → 7.275 (1.12) | 7.085 → 6.338 (1.12) | |
-| `filter-includesStringSensitive` | 100,000 | 6.450 → 6.370 (1.01) | 7.240 → 6.330 (1.14) | |
-
-So small tables are probably faster in an app than the tables above say, and ours gain more. At 1,000 rows `sort-custom` and `filter-custom` are within noise as measured. With a table kept alive we take 0.70 and 0.77 of TanStack's time.
+| Scenario | Size | TanStack | Ours | Spike | TanStack ÷ ours |
+| --- | --- | --- | --- | --- | --- |
+| `page-open` | 100,000 | 81.025 → 80.350 (1.01) | 11.615 → 11.535 (1.01) | 10.885 → 11.145 (0.98) | 6.97 → 6.96 |
+| `page-sort-number` | 100,000 | 45.993 → 46.250 (0.99) | 2.890 → 2.905 (0.99) | 3.840 → 4.420 (0.87) | 15.91 → 15.92 |
+| `page-sort-text` | 100,000 | 73.115 → 71.285 (1.03) | 11.007 → 10.815 (1.02) | 11.025 → 10.745 (1.03) | 6.64 → 6.59 |
+| `page-flip` | 100,000 | 65.385 → 64.355 (1.02) | 0.280 → 0.276 (1.01) | 0.430 → 0.427 (1.01) | 233.51 → 232.80 |
+| `page-filter` | 100,000 | 70.595 → 70.945 (1.00) | 9.705 → 9.570 (1.01) | 10.155 → 9.885 (1.03) | 7.27 → 7.41 |
+| `page-open` | 1,000 | 1.429 → 1.435 (1.00) | 0.261 → 0.256 (1.02) |  | 5.47 → 5.60 |
+| `core-flat` | 1,000 | 0.099 → 0.080 (1.24) | 0.019 → 0.011 (1.71) |  | 5.10 → 7.07 |
+| `filter-equals` | 1,000 | 0.079 → 0.071 (1.11) | 0.031 → 0.022 (1.44) |  | 2.56 → 3.30 |
+| `filter-custom` | 1,000 | 0.140 → 0.113 (1.24) | 0.129 → 0.086 (1.50) |  | 1.08 → 1.31 |
+| `sort-custom` | 1,000 | 0.536 → 0.517 (1.04) | 0.478 → 0.360 (1.33) |  | 1.11 → 1.43 |
+| `many-tables` | 100 | 7.080 → 6.153 (1.15) | 4.315 → 2.995 (1.44) |  | 1.64 → 2.05 |
+| `read-values` | 200,000 | 23.225 → 30.317 (0.77) | 14.095 → 15.480 (0.91) |  | 1.64 → 1.95 |
+| `filter-global` | 200,000 | 43.337 → 44.340 (0.98) | 41.532 → 37.582 (1.11) |  | 1.04 → 1.17 |
+| `sort-custom` | 100,000 | 79.070 → 80.845 (0.98) | 47.375 → 48.550 (0.98) |  | 1.66 → 1.66 |
+| `filter-custom` | 100,000 | 10.152 → 11.610 (0.87) | 9.050 → 8.360 (1.08) |  | 1.12 → 1.38 |
+| `filter-includesString` | 100,000 | 8.150 → 7.275 (1.12) | 7.085 → 6.338 (1.12) |  | 1.15 → 1.14 |
+| `filter-includesStringSensitive` | 100,000 | 6.450 → 6.370 (1.01) | 7.240 → 6.330 (1.14) |  | 0.89 → 1.00 |
 
 ## The speed gate
 
-Step 1 may be at most 20% slower than the spike on its five page tasks at 100,000 rows. The numbers are our time divided by the spike's, each the median of five pages. These are all the runs there were.
+Step 1 may take at most 1.20 times as long as the spike on its 5 page tasks at 100,000 rows. The numbers are our time divided by the spike's, each the median of 5 pages. There is one row for each `gate-*.json` in this folder.
 
-| Run | Started (UTC) | Our table | Load | `page-open` | `page-sort-number` | `page-sort-text` | `page-flip` | `page-filter` | |
-|---|---|---|---|---|---|---|---|---|---|
-| 1 | 18:10 | `699ff80` | 3.74 to 5.25 | 1.145 | 0.674 | 1.083 | 0.674 | 1.079 | passed |
-| 2 | 18:23 | `699ff80` | 2.76 to 4.35 | **1.242** | 0.705 | 1.192 | 0.645 | 1.138 | **failed** |
-| 3 | 18:31 | `96f6fdd` | 2.17 to 3.25 | 1.092 | 0.701 | 1.055 | 0.628 | 1.010 | passed |
-| 4 | 18:36 | `96f6fdd` | 2.10 to 2.94 | 1.064 | 0.741 | 1.054 | 0.638 | 0.997 | passed |
-| 5 | 18:48 | `96f6fdd` | 2.64 to 3.07 | 1.104 | 0.714 | 1.033 | 0.639 | 0.961 | passed |
-| 6 | 19:41 | `e0719e2`, not committed yet | 1.29 to 2.86 | 1.066 | 0.704 | 0.994 | 0.637 | 0.974 | passed |
-| 7 | 19:43 | `e0719e2`, not committed yet | 2.51 to 3.32 | 1.061 | 0.671 | 1.017 | 0.653 | 0.976 | passed |
-| 8 | 19:47 | `e0719e2` | 3.08 to 4.47 | 1.050 | 0.670 | 0.996 | 0.643 | 0.974 | passed |
-| 9 | 19:59 | `e0719e2` | 4.09 to 5.69 | 1.043 | 0.678 | 0.957 | 0.657 | 0.985 | passed |
+| Run | Started (UTC) | Our table | Load | `page-open` | `page-sort-number` | `page-sort-text` | `page-flip` | `page-filter` |  |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 2026-12-29 18:10 | `699ff80` | 3.74 to 5.25 | 1.145 | 0.674 | 1.083 | 0.674 | 1.079 | passed |
+| 2 | 2026-12-29 18:23 | `699ff80` | 2.76 to 4.35 | **1.242** | 0.705 | 1.192 | 0.645 | 1.138 | **failed** |
+| 3 | 2026-12-29 18:31 | `96f6fdd` | 2.17 to 3.25 | 1.092 | 0.701 | 1.055 | 0.628 | 1.010 | passed |
+| 4 | 2026-12-29 18:36 | `96f6fdd` | 2.10 to 2.94 | 1.064 | 0.741 | 1.054 | 0.638 | 0.997 | passed |
+| 5 | 2026-12-29 18:48 | `96f6fdd` | 2.64 to 3.07 | 1.104 | 0.714 | 1.033 | 0.639 | 0.961 | passed |
+| 6 | 2026-12-29 19:41 | `96f6fdd with changes` | 1.29 to 2.86 | 1.066 | 0.704 | 0.994 | 0.637 | 0.974 | passed |
+| 7 | 2026-12-29 19:43 | `96f6fdd with changes` | 2.51 to 3.32 | 1.061 | 0.671 | 1.017 | 0.653 | 0.976 | passed |
+| 8 | 2026-12-29 19:47 | `e0719e2` | 3.08 to 4.47 | 1.050 | 0.670 | 0.996 | 0.643 | 0.974 | passed |
+| 9 | 2026-12-29 19:59 | `e0719e2` | 4.09 to 5.69 | 1.043 | 0.678 | 0.957 | 0.657 | 0.985 | passed |
+| 10 | 2026-12-29 20:36 | `1285b96` | 1.55 to 2.22 | 1.028 | 0.652 | 1.033 | 0.653 | 0.952 | passed |
 
-Run 2 failed, so copying text into the engine was made faster (commit `96f6fdd`). The limit and the spike were not touched.
+- **The failed run** was with `699ff80`. After it, copying text into the engine was made faster (`96f6fdd`). The limit and the spike were not touched.
+- **`96f6fdd with changes`** is the code of `e0719e2` just before it was committed. It reads single values faster, because `sort-custom`, `filter-custom` and `read-values` were slower than TanStack.
 
-After run 5, reading single values was made faster (commit `e0719e2`), because `sort-custom`, `filter-custom` and `read-values` were slower than TanStack. All results in the other sections are from that commit.
+## Download size
+
+Minified and compressed with Brotli, dependencies included, both measured the same way ([`size.ts`](../../src/size.ts)). Ours has everything in it, whatever an app uses. **We lose here.**
+
+|  | Bytes |
+| --- | --- |
+| Ours, `1285b96` | 37,021 |
+| TanStack: core table only | 6,627 |
+| TanStack: sort, filter and paginate | 13,301 |
+| TanStack: everything | 28,767 |
 
 ## Not measured
 
-- Firefox, Safari, and any other machine. The machine's other apps were not closed.
+- Firefox, Safari, and any other machine.
 - Memory.
-- Download size, side by side. Ours is 37,474 bytes minified and compressed with Brotli, with everything in it. The design document gives 13.4 KB for TanStack's sorting, filtering and paging, so a simple table downloads more with ours.
 - Drawing the page. These times end when the values have been read.
-- TanStack's other 29 scenarios, which need grouping, totals, facets, nested rows, selection or column features. They come with steps 2 and 3.
+- TanStack's other scenarios, which need grouping, totals, facets, nested rows, selection or column features. They come with steps 2 and 3.

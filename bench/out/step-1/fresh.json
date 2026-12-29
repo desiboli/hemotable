@@ -1,0 +1,544 @@
+{
+ "startedAt": "2026-12-29T20:39:00.581Z",
+ "machine": "Apple M3 Max, 36 GB",
+ "cores": 14,
+ "system": "Darwin 27.2.0",
+ "chromium": "161.0.8219.4",
+ "tanstack": "9.3.8",
+ "table": "1285b96",
+ "finishedAt": "2026-12-29T20:41:13.693Z",
+ "rows": [
+  {
+   "id": "search-as-you-type+fresh",
+   "title": "Search as you type, 4 keystrokes",
+   "unit": "rows",
+   "size": 100,
+   "load": 5.52,
+   "again": {
+    "hemotable": {
+     "ms": 0.18937499821186066,
+     "min": 0.1704166680574417,
+     "max": 0.1999999980131785,
+     "samples": 40,
+     "hash": 1379658905
+    },
+    "tanstack": {
+     "ms": 0.22299999892711642,
+     "min": 0.20600000023841858,
+     "max": 0.2449999988079071,
+     "samples": 40,
+     "hash": 1379658905
+    }
+   },
+   "tanstack": {
+    "ms": 0.2185000002384186,
+    "min": 0.20399999618530273,
+    "max": 0.23499999642372132,
+    "samples": 40,
+    "hash": 1379658905
+   },
+   "hemotable": {
+    "ms": 0.1831249992052714,
+    "min": 0.16916666428248087,
+    "max": 0.19833333293596903,
+    "samples": 40,
+    "hash": 1379658905
+   },
+   "same": true
+  },
+  {
+   "id": "search-as-you-type+fresh",
+   "title": "Search as you type, 4 keystrokes",
+   "unit": "rows",
+   "size": 1000,
+   "load": 5.16,
+   "again": {
+    "tanstack": {
+     "ms": 1.6599999964237213,
+     "min": 1.5724999904632568,
+     "max": 1.7950000166893005,
+     "samples": 39,
+     "hash": -1574248997
+    },
+    "hemotable": {
+     "ms": 0.44049999713897703,
+     "min": 0.40199999809265136,
+     "max": 0.5230000019073486,
+     "samples": 40,
+     "hash": -1574248997
+    }
+   },
+   "hemotable": {
+    "ms": 0.46599999666213987,
+    "min": 0.4279999971389771,
+    "max": 0.5180000066757202,
+    "samples": 40,
+    "hash": -1574248997
+   },
+   "tanstack": {
+    "ms": 1.686250001192093,
+    "min": 1.5974999964237213,
+    "max": 1.800000011920929,
+    "samples": 38,
+    "hash": -1574248997
+   },
+   "same": true
+  },
+  {
+   "id": "search-as-you-type+fresh",
+   "title": "Search as you type, 4 keystrokes",
+   "unit": "rows",
+   "size": 10000,
+   "load": 5.16,
+   "again": {
+    "hemotable": {
+     "ms": 2.570000022649765,
+     "min": 2.4300000071525574,
+     "max": 2.884999990463257,
+     "samples": 40,
+     "hash": 2144353076
+    },
+    "tanstack": {
+     "ms": 12.560000002384186,
+     "min": 12.355000019073486,
+     "max": 12.960000038146973,
+     "samples": 16,
+     "hash": 2144353076
+    }
+   },
+   "tanstack": {
+    "ms": 12.617500007152557,
+    "min": 12.254999995231628,
+    "max": 12.790000021457672,
+    "samples": 16,
+    "hash": 2144353076
+   },
+   "hemotable": {
+    "ms": 2.575000047683716,
+    "min": 2.450000047683716,
+    "max": 2.915000021457672,
+    "samples": 40,
+    "hash": 2144353076
+   },
+   "same": true
+  },
+  {
+   "id": "search-as-you-type+fresh",
+   "title": "Search as you type, 4 keystrokes",
+   "unit": "rows",
+   "size": 50000,
+   "load": 5.07,
+   "again": {
+    "tanstack": {
+     "ms": 61.455000042915344,
+     "min": 60.99500000476837,
+     "max": 65.62000000476837,
+     "samples": 5,
+     "hash": 1556086208
+    },
+    "hemotable": {
+     "ms": 11.990000009536743,
+     "min": 11.384999990463257,
+     "max": 14.064999997615814,
+     "samples": 15,
+     "hash": 1556086208
+    }
+   },
+   "hemotable": {
+    "ms": 11.915000021457672,
+    "min": 11.629999995231628,
+    "max": 12.59500002861023,
+    "samples": 15,
+    "hash": 1556086208
+   },
+   "tanstack": {
+    "ms": 61.99500000476837,
+    "min": 60.47499996423721,
+    "max": 65.35000002384186,
+    "samples": 5,
+    "hash": 1556086208
+   },
+   "same": true
+  },
+  {
+   "id": "search-as-you-type+fresh",
+   "title": "Search as you type, 4 keystrokes",
+   "unit": "rows",
+   "size": 100000,
+   "load": 5.07,
+   "again": {
+    "hemotable": {
+     "ms": 27.3125,
+     "min": 26.430000007152557,
+     "max": 27.719999969005585,
+     "samples": 8,
+     "hash": -425667716
+    },
+    "tanstack": {
+     "ms": 136.7600000500679,
+     "min": 134.66000002622604,
+     "max": 147.14500004053116,
+     "samples": 5,
+     "hash": -425667716
+    }
+   },
+   "tanstack": {
+    "ms": 131.6899999976158,
+    "min": 130.75,
+    "max": 135.41500002145767,
+    "samples": 5,
+    "hash": -425667716
+   },
+   "hemotable": {
+    "ms": 27.082500010728836,
+    "min": 26.814999997615814,
+    "max": 27.394999980926514,
+    "samples": 8,
+    "hash": -425667716
+   },
+   "same": true
+  },
+  {
+   "id": "page-flip+fresh",
+   "title": "Flip the sort direction",
+   "unit": "rows",
+   "size": 10000,
+   "load": 4.9,
+   "again": {
+    "tanstack": {
+     "ms": 5.535000026226044,
+     "min": 5.334999978542328,
+     "max": 5.844999969005585,
+     "samples": 21,
+     "hash": -677945498
+    },
+    "hemotable": {
+     "ms": 0.950000007947286,
+     "min": 0.8966666658719381,
+     "max": 1.021666665871938,
+     "samples": 35,
+     "hash": -677945498
+    }
+   },
+   "hemotable": {
+    "ms": 0.9466666777928671,
+    "min": 0.9000000158945719,
+    "max": 1.018333335717519,
+    "samples": 35,
+    "hash": -677945498
+   },
+   "tanstack": {
+    "ms": 5.629999995231628,
+    "min": 5.259999990463257,
+    "max": 5.900000035762787,
+    "samples": 21,
+    "hash": -677945498
+   },
+   "same": true
+  },
+  {
+   "id": "page-flip+fresh",
+   "title": "Flip the sort direction",
+   "unit": "rows",
+   "size": 100000,
+   "load": 4.51,
+   "again": {
+    "hemotable": {
+     "ms": 9.915000021457672,
+     "min": 9.459999978542328,
+     "max": 10.655000030994415,
+     "samples": 12,
+     "hash": 1421775323
+    },
+    "tanstack": {
+     "ms": 64.49000000953674,
+     "min": 64.35500001907349,
+     "max": 66.14999997615814,
+     "samples": 5,
+     "hash": 1421775323
+    }
+   },
+   "tanstack": {
+    "ms": 65.77000004053116,
+    "min": 64.75999999046326,
+    "max": 69.13499999046326,
+    "samples": 5,
+    "hash": 1421775323
+   },
+   "hemotable": {
+    "ms": 9.75,
+    "min": 9.475000023841858,
+    "max": 10.060000002384186,
+    "samples": 13,
+    "hash": 1421775323
+   },
+   "same": true
+  },
+  {
+   "id": "page-flip+fresh",
+   "title": "Flip the sort direction",
+   "unit": "rows",
+   "size": 1000000,
+   "load": 4.39,
+   "again": {
+    "tanstack": {
+     "ms": 971.9549999833107,
+     "min": 948.3700000047684,
+     "max": 1104.3600000143051,
+     "samples": 5,
+     "hash": 2103286772
+    },
+    "hemotable": {
+     "ms": 101.43500000238419,
+     "min": 99.68999999761581,
+     "max": 101.94999998807907,
+     "samples": 5,
+     "hash": 2103286772
+    }
+   },
+   "hemotable": {
+    "ms": 100.75,
+    "min": 100.21499997377396,
+    "max": 103.35500001907349,
+    "samples": 5,
+    "hash": 2103286772
+   },
+   "tanstack": {
+    "ms": 959.5449999570847,
+    "min": 945.7350000143051,
+    "max": 990.0299999713898,
+    "samples": 5,
+    "hash": 2103286772
+   },
+   "same": true
+  },
+  {
+   "id": "page-filter+fresh",
+   "title": "Type \"smit\" in a filter, sorted by score",
+   "unit": "rows",
+   "size": 10000,
+   "load": 3.34,
+   "again": {
+    "hemotable": {
+     "ms": 1.1937500089406967,
+     "min": 1.104999989271164,
+     "max": 1.5024999976158142,
+     "samples": 40,
+     "hash": -1633130808
+    },
+    "tanstack": {
+     "ms": 6.1624999940395355,
+     "min": 5.939999997615814,
+     "max": 6.774999976158142,
+     "samples": 24,
+     "hash": -1633130808
+    }
+   },
+   "tanstack": {
+    "ms": 6.042499989271164,
+    "min": 5.915000021457672,
+    "max": 6.524999976158142,
+    "samples": 24,
+    "hash": -1633130808
+   },
+   "hemotable": {
+    "ms": 1.197500005364418,
+    "min": 1.0499999821186066,
+    "max": 1.3600000143051147,
+    "samples": 40,
+    "hash": -1633130808
+   },
+   "same": true
+  },
+  {
+   "id": "page-filter+fresh",
+   "title": "Type \"smit\" in a filter, sorted by score",
+   "unit": "rows",
+   "size": 100000,
+   "load": 3.23,
+   "again": {
+    "tanstack": {
+     "ms": 69.18999999761581,
+     "min": 65.47500002384186,
+     "max": 81.2600000500679,
+     "samples": 5,
+     "hash": 1851708507
+    },
+    "hemotable": {
+     "ms": 11.909999996423721,
+     "min": 10.89000004529953,
+     "max": 12.550000011920929,
+     "samples": 14,
+     "hash": 1851708507
+    }
+   },
+   "hemotable": {
+    "ms": 12.870000004768372,
+    "min": 11.430000007152557,
+    "max": 13.240000009536743,
+    "samples": 13,
+    "hash": 1851708507
+   },
+   "tanstack": {
+    "ms": 79.94999998807907,
+    "min": 71.25499999523163,
+    "max": 97.23500001430511,
+    "samples": 5,
+    "hash": 1851708507
+   },
+   "same": true
+  },
+  {
+   "id": "page-filter+fresh",
+   "title": "Type \"smit\" in a filter, sorted by score",
+   "unit": "rows",
+   "size": 1000000,
+   "load": 3.23,
+   "again": {
+    "hemotable": {
+     "ms": 108.47499996423721,
+     "min": 107.23500001430511,
+     "max": 110.67500001192093,
+     "samples": 5,
+     "hash": 1630124951
+    },
+    "tanstack": {
+     "ms": 814.6599999666214,
+     "min": 766.2549999952316,
+     "max": 891.8049999475479,
+     "samples": 5,
+     "hash": 1630124951
+    }
+   },
+   "tanstack": {
+    "ms": 803.3949999809265,
+    "min": 747.8550000190735,
+    "max": 856.4850000143051,
+    "samples": 5,
+    "hash": 1630124951
+   },
+   "hemotable": {
+    "ms": 109.67500001192093,
+    "min": 105.7600000500679,
+    "max": 114.20500004291534,
+    "samples": 5,
+    "hash": 1630124951
+   },
+   "same": true
+  },
+  {
+   "id": "page-filter-intl+fresh",
+   "title": "Type \"smít\" in a filter, sorted by score",
+   "unit": "rows",
+   "size": 10000,
+   "load": 3.79,
+   "again": {
+    "tanstack": {
+     "ms": 6.600000023841858,
+     "min": 5.944999992847443,
+     "max": 6.959999978542328,
+     "samples": 23,
+     "hash": -525141192
+    },
+    "hemotable": {
+     "ms": 3.425000011920929,
+     "min": 3.0949999690055847,
+     "max": 3.8199999928474426,
+     "samples": 38,
+     "hash": -525141192
+    }
+   },
+   "hemotable": {
+    "ms": 3.212500035762787,
+    "min": 3.050000011920929,
+    "max": 3.574999988079071,
+    "samples": 40,
+    "hash": -525141192
+   },
+   "tanstack": {
+    "ms": 6.449999988079071,
+    "min": 6.134999990463257,
+    "max": 6.995000004768372,
+    "samples": 23,
+    "hash": -525141192
+   },
+   "same": true
+  },
+  {
+   "id": "page-filter-intl+fresh",
+   "title": "Type \"smít\" in a filter, sorted by score",
+   "unit": "rows",
+   "size": 100000,
+   "load": 4.77,
+   "again": {
+    "hemotable": {
+     "ms": 27.105000019073486,
+     "min": 25.069999992847443,
+     "max": 27.509999990463257,
+     "samples": 9,
+     "hash": -1283979059
+    },
+    "tanstack": {
+     "ms": 61.625,
+     "min": 59.50499999523163,
+     "max": 65.66500002145767,
+     "samples": 5,
+     "hash": -1283979059
+    }
+   },
+   "tanstack": {
+    "ms": 61.62000000476837,
+    "min": 59.42500001192093,
+    "max": 73.01999998092651,
+    "samples": 5,
+    "hash": -1283979059
+   },
+   "hemotable": {
+    "ms": 27.110000014305115,
+    "min": 25.084999978542328,
+    "max": 27.27000004053116,
+    "samples": 9,
+    "hash": -1283979059
+   },
+   "same": true
+  },
+  {
+   "id": "page-filter-intl+fresh",
+   "title": "Type \"smít\" in a filter, sorted by score",
+   "unit": "rows",
+   "size": 1000000,
+   "load": 4.77,
+   "again": {
+    "tanstack": {
+     "ms": 800.9499999880791,
+     "min": 798.2949999570847,
+     "max": 855.5699999928474,
+     "samples": 5,
+     "hash": -350587266
+    },
+    "hemotable": {
+     "ms": 278.4150000214577,
+     "min": 276.4099999666214,
+     "max": 283.0799999833107,
+     "samples": 5,
+     "hash": -350587266
+    }
+   },
+   "hemotable": {
+    "ms": 278.7049999833107,
+    "min": 276.1399999856949,
+    "max": 289.289999961853,
+    "samples": 5,
+    "hash": -350587266
+   },
+   "tanstack": {
+    "ms": 812.6899999976158,
+    "min": 795.2599999904633,
+    "max": 836.75,
+    "samples": 5,
+    "hash": -350587266
+   },
+   "same": true
+  }
+ ]
+}

@@ -9,14 +9,20 @@ This folder is a copy of `benchmarks/` from [TanStack Table](https://github.com/
 | `src/drivers/hemotable.ts` | Our table behind the interface of TanStack's drivers |
 | `src/step1.ts` | The 42 scenarios that step 1 covers |
 | `src/scenarios/pages.ts`, added to `src/scenarios/index.ts` | Page tasks: open, sort, flip and filter a table that shows 50 rows |
-| `src/run-hemotable.ts` | Runs scenarios for both, twice, and compares the output |
+| `src/run-hemotable.ts` | Runs scenarios for both, twice, and compares the output. The one that goes second goes first the second time |
+| `src/variants.ts` | TanStack's scenarios made harder for us: with the lists read that we make late, and without the work we save |
 | `src/gate.ts` | Fails if we take more than 1.2 times as long as the prototype in `../spike` |
 | `src/cold-start.ts` | The first table of a new page, with the engine's start |
 | `src/kept-table.ts` | What the harness's forced garbage collections cost each side |
-| `src/summary.ts` | Prints results as a table, with wins and losses |
+| `src/size.ts` | The download size of both, measured as in `src/bundle-size.ts` |
+| `src/summary.ts` | Decides who is faster, and puts results in tables |
+| `src/readme.ts` | Writes the results page from the measured files |
+| `src/measure.ts` | `npm run measure`: takes every measurement in order, then writes the page |
 | `src/browser.ts` | What the runners share |
 | `test/hemotable.test.ts` | Checks that our output equals TanStack's in all 42 scenarios |
-| `package.json`, `package-lock.json` | TanStack Table 9.3.8 in place of 9.3.7, and npm's lockfile |
+| `test/variants.test.ts` | Checks that the harder variants return the same, read both lists, and leave out no scenario that starts from saved work |
+| `test/readme.test.ts` | Checks that the results page fits its files |
+| `package.json`, `package-lock.json` | TanStack Table 9.3.8 in place of 9.3.7, npm's lockfile, and the script `measure` |
 
 TanStack's own text follows. Its commands compare TanStack's versions with each other.
 

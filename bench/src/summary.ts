@@ -1,36 +1,64 @@
-// Prints the results of run-hemotable.ts as a Markdown table, and how many were won and lost. Usage: node src/summary.ts <results.json>...
-import { readFileSync } from 'node:fs'
+// Judges the results of run-hemotable.ts, and puts them in Markdown.
+import { contenders, type Contender, type Row } from './run-hemotable.ts'
 import type { Failure, Timing } from './browser.ts'
-import type { Row } from './run-hemotable.ts'
 
 /** One is faster if it is by more than this in both passes. Anything else is within noise. */
-const LEAST = 0.1
+export const LEAST = 0.1
+const verdicts = ['ours', 'within noise', 'TanStack'] as const
+export type Verdict = (typeof verdicts)[number]
+
+/** Rounded so that it never favors us: how much faster we are goes down, and how much slower goes up. */
+export const faster = (ratio: number) => (Math.floor(ratio * 100) / 100).toFixed(2)
+export const slower = (ratio: number) => (Math.ceil(ratio * 100) / 100).toFixed(2)
+export const percent = (part: number) => `${(part * 100).toFixed(0)}%`
+export const spread = (ms: number, min: number, max: number) => `${ms.toFixed(3)} (${min.toFixed(3)} to ${max.toFixed(3)})`
+export const bold = (text: string, isBold = true) => (isBold ? `**${text}**` : text)
+export const table = (head: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>) => [head, head.map(() => '---'), ...rows].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
 const timing = (time: Timing | Failure): Timing => { if ('error' in time) throw new Error(time.error); return time }
-const percent = (part: number) => `${(part * 100).toFixed(0)}%`
-const range = ({ ms, min, max }: Timing) => `${ms.toFixed(3)} (${min.toFixed(3)} to ${max.toFixed(3)})`
-/** Rounded down, never in our favor. */
-const times = (ratio: number) => (Math.floor(ratio * 100) / 100).toFixed(2)
+/** Each number is how many times as long TanStack takes, one for each pass. */
+export const verdictOf = (ratios: ReadonlyArray<number>): Verdict =>
+  ratios.every((ratio) => ratio > 1 + LEAST) ? 'ours' : ratios.every((ratio) => ratio < 1 / (1 + LEAST)) ? 'TanStack' : 'within noise'
 
-function judge(row: Row) {
-  const [first, second] = [row, row.again].map((pass) => ({ tanstack: timing(pass.tanstack), ours: timing(pass.hemotable) })) as [Pass, Pass]
-  const ratios = [first, second].map(({ tanstack, ours }) => tanstack.ms / ours.ms)
-  const verdict = ratios.every((ratio) => ratio > 1 + LEAST) ? 'ours' : ratios.every((ratio) => ratio < 1 / (1 + LEAST)) ? 'TanStack' : 'within noise'
-  const repeat = (who: keyof Pass) => Math.abs(second[who].ms / first[who].ms - 1)
-  return { ...first, ratios, verdict, repeats: { tanstack: repeat('tanstack'), ours: repeat('ours') } } as const
+export function judge(row: Row) {
+  const passes = [row, row.again].map((pass) => ({ tanstack: timing(pass.tanstack), hemotable: timing(pass.hemotable) }))
+  const ratios = passes.map(({ tanstack, hemotable }) => tanstack.ms / hemotable.ms)
+  const change = (who: Contender) => Math.abs(passes[1]![who].ms / passes[0]![who].ms - 1)
+  return { ...passes[0]!, ratios, verdict: verdictOf(ratios), changes: { tanstack: change('tanstack'), hemotable: change('hemotable') } }
 }
-interface Pass { tanstack: Timing; ours: Timing }
 
-if (import.meta.main) for (const file of process.argv.slice(2)) {
-  const { rows } = JSON.parse(readFileSync(file, 'utf8')) as { rows: Array<Row> }
-  console.log('| Scenario | Size | TanStack, ms | Ours, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster |\n|---|---|---|---|---|---|---|---|')
-  for (const row of rows) {
-    const { tanstack, ours, repeats, ratios, verdict } = judge(row)
-    console.log(`| \`${row.id}\` | ${row.size.toLocaleString('en')} ${row.unit} | ${range(tanstack)} | ${range(ours)} | ${times(ratios[0]!)} | ${times(ratios[1]!)} | ${percent(repeats.tanstack)} / ${percent(repeats.ours)} | ${verdict === 'ours' ? 'ours' : `**${verdict}**`} |`)
-  }
-  const count = (of: ReadonlyArray<Row>) => (['ours', 'within noise', 'TanStack'] as const).map((verdict) => `${verdict} ${of.filter((row) => judge(row).verdict === verdict).length}`).join(', ')
-  const largest = rows.filter((row, i) => rows[i + 1]?.id !== row.id)
-  const again = rows.map((row) => judge(row).repeats.tanstack).toSorted((a, b) => a - b)
-  console.log(`\nAll ${rows.length} rows: ${count(rows)}. The ${largest.length} scenarios at their largest size: ${count(largest)}. Output differed in ${rows.filter(({ same }) => !same).length}.`)
-  console.log(`TanStack's second pass differed by ${percent(again[again.length >> 1]!)} in the middle and ${percent(again.at(-1)!)} at most. Load ${Math.min(...rows.map(({ load }) => load))} to ${Math.max(...rows.map(({ load }) => load))}.`)
+/** How many we won, how many are within noise, and how many we lost. */
+export const count = (rows: ReadonlyArray<Row>): Array<number> => verdicts.map((verdict) => rows.filter((row) => judge(row).verdict === verdict).length)
+export const largest = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row, i) => rows[i + 1]?.id !== row.id)
+/** Without the name of the variant. */
+export const nameOf = ({ id }: Row): string => id.split('+')[0]!
+const sizeOf = ({ size, unit }: Row) => `${size.toLocaleString('en')} ${unit}`
+
+/** `label` stands after the name, and `more` is one more column at the end. */
+export function results(rows: ReadonlyArray<Row>, label: (row: Row) => string = () => '', more?: [head: string, cell: (row: Row) => string]): string {
+  const head = ['Scenario', 'Size', 'TanStack, ms', 'Ours, ms', 'TanStack ÷ ours', 'Again', 'Second pass differed, TanStack / ours', 'Faster', ...(more ? [more[0]] : [])]
+  return table(head, rows.map((row) => {
+    const { tanstack, hemotable, ratios, changes, verdict } = judge(row)
+    return [`\`${nameOf(row)}\`${label(row)}`, sizeOf(row), ...[tanstack, hemotable].map(({ ms, min, max }) => spread(ms, min, max)), ...ratios.map(faster), `${percent(changes.tanstack)} / ${percent(changes.hemotable)}`, bold(verdict, verdict !== 'ours'), ...(more ? [more[1](row)] : [])]
+  }))
 }
+
+/** Names these cases, with how many times as long we take in each pass. */
+export const named = (rows: ReadonlyArray<Row>): string =>
+  rows.map((row) => `\`${nameOf(row)}\` at ${sizeOf(row)} (${judge(row).ratios.map((ratio) => slower(1 / ratio)).join(' and ')})`).join(', ') || 'none'
+export const lost = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row) => judge(row).verdict === 'TanStack')
+/** Within noise, but slower by more than the limit in one of the passes. */
+export const nearlyLost = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row) => judge(row).verdict !== 'TanStack' && judge(row).ratios.some((ratio) => verdictOf([ratio]) === 'TanStack'))
+
+/** How much the second pass differed: in the middle, and at most. */
+export function changesOf(rows: ReadonlyArray<Row>, who: Contender): string {
+  const all = rows.map((row) => judge(row).changes[who]).toSorted((a, b) => a - b)
+  return `${percent(all[all.length >> 1]!)} / ${percent(all.at(-1)!)}`
+}
+/** Who went first in a pass. A file keeps the order. */
+const firstOf = (pass: object) => Object.keys(pass).find((key) => contenders.includes(key as Contender))
+/** In how many of these cases we went first, in each pass. */
+export const wentFirst = (rows: ReadonlyArray<Row>): Array<number> =>
+  [rows, rows.map(({ again }) => again)].map((passes) => passes.filter((pass) => firstOf(pass) === 'hemotable').length)
+/** Whether the second pass always had the other one first. Then each goes first in half of the runs of every case and size. */
+export const isSwapped = (rows: ReadonlyArray<Row>): boolean => rows.every((row) => firstOf(row) !== firstOf(row.again))

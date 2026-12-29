@@ -18,15 +18,22 @@ const CASE_TIMEOUT_MS = 120_000
 const root = path.resolve(import.meta.dirname, '../..')
 const newest = getVersions()[2]
 
+/** Puts our variants next to the scenarios, in the page only, so that TanStack's own runner and tests do not see them. */
+const variants = `import { scenarios } from './scenarios/index.ts'
+import { withLists, withoutSaved } from './variants.ts'
+scenarios.push(...withLists, ...withoutSaved)`
+
 /** What each page runs. The page gets the contender's own exports as `lib`, because some scenarios take a function from there. */
 export const pages = {
   tanstack: `import * as lib from 'lib'
 import { install } from './page.ts'
 import { createTable } from './drivers/v9.ts'
+${variants}
 install(lib, createTable, 9)`,
   hemotable: `import * as lib from '../../table/src/index.ts'
 import { install } from './page.ts'
 import { createTable } from './drivers/hemotable.ts'
+${variants}
 install(lib, createTable, 9)`,
   // As in spike/bench/src/run-blood.ts.
   spike: `import * as lib from 'lib'
@@ -59,7 +66,7 @@ async function bundle(contents: string): Promise<string> {
 }
 
 /** The commit that last changed the table, and whether it was changed since. */
-function tableVersion(): string {
+export function tableVersion(): string {
   const git = (...args: Array<string>) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
   return git('log', '-1', '--format=%h', '--', 'table/src') + (git('status', '--porcelain', '--', 'table/src') && ' with changes')
 }
@@ -110,6 +117,7 @@ export async function openBrowser(roles: ReadonlyArray<Role>) {
     about: {
       startedAt: new Date().toISOString(),
       machine: `${os.cpus()[0]!.model}, ${Math.round(os.totalmem() / 2 ** 30)} GB`,
+      cores: os.cpus().length,
       system: `${os.type()} ${os.release()}`,
       chromium: browser.version(),
       tanstack: JSON.parse(readFileSync(path.join(newest.dir, 'package.json'), 'utf8')).version as string,
