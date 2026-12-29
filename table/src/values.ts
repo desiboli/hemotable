@@ -25,6 +25,8 @@ export class ColumnValues {
   readonly #kept = new Map<number, unknown>()
   /** No row from here on is in `#kept`. */
   #keptTo = 0
+  /** 1 for the rows in `#kept`, once something reads the whole column. */
+  #isKept: Uint8Array | undefined
 
   // Reading the whole column fills these. An accessor that throws stops it at `#done`, and the next try goes on from there.
   #done = 0
@@ -48,6 +50,7 @@ export class ColumnValues {
     const value = this.#read(row)
     this.#kept.set(row, value)
     this.#keptTo = Math.max(this.#keptTo, row + 1)
+    if (this.#isKept) this.#isKept[row] = 1
     return value
   }
 
@@ -58,13 +61,23 @@ export class ColumnValues {
     return this.#note(row, isKept ? this.#kept.get(row) : keyed ? keyed.records[row][keyed.key] : this.#read(row))
   }
 
+  /** The first value that is not `null` or `undefined`. */
+  first(): unknown {
+    for (let row = 0; row < this.#rows; row++) {
+      const value = this.next(row)
+      if (value != null) return value
+    }
+    return undefined
+  }
+
   /** Adds the value of the row at `#done`, and returns it. */
   #note(row: number, value: unknown): unknown {
     // To read that row, its accessor may have had the table read the whole column.
     if (row < this.#done) return this.read(row)
     const kind = kindOf(value)
     this.#kinds |= kind
-    if (kind & countable) (this.#numbers ??= new Float64Array(this.#rows))[row] = +(value as number | boolean | Date)
+    // A conversion with `+` takes a date much longer.
+    if (kind & countable) (this.#numbers ??= new Float64Array(this.#rows))[row] = kind === Kind.date ? (value as Date).getTime() : +(value as number | boolean)
     if (kind === Kind.undefined) (this.#missing ??= new Uint8Array(this.#rows))[row] = 1
     if (this.#list || kind !== Kind.number) (this.#list ??= this.#listed(row))[row] = value
     this.#done = row + 1
@@ -80,6 +93,19 @@ export class ColumnValues {
   /** The bits of `Kind` for everything in the column. */
   kinds(): number { return this.#whole().#kinds }
 
+  /**
+   * The values of the rows before `to`, or undefined if that means calling an accessor. A loop then does so row by row with
+   * `next`. A later call may return another list, because text after numbers starts a new one.
+   */
+  all(to = this.#rows): ArrayLike<unknown> | undefined {
+    const end = Math.min(to, this.#rows)
+    if (this.#done < end) {
+      if (!this.#keyed) return undefined
+      this.#readTo(end)
+    }
+    return this.#list ?? this.#numbers
+  }
+
   /** `null`, `undefined` and false are 0, true is 1, a date is its time. Only for a column that holds nothing else. */
   numbers(): Float64Array {
     const whole = this.#whole()
@@ -94,28 +120,63 @@ export class ColumnValues {
   #whole(): ColumnValues {
     // Rows that nobody can read now count as undefined, but only until there is a reader again.
     if (this.#done < this.#rows && !this.#read) return new ColumnValues(this.#rows, (row) => this.read(row)).#whole()
-    while (this.#done < this.#rows) {
-      if (this.#keyed && !this.#list && this.#done >= this.#keptTo) this.#readNumbers(this.#keyed)
-      else this.next(this.#done)
-    }
-    this.#kept.clear()
+    this.#readTo(this.#rows)
     return this
   }
 
+  #readTo(to: number): void {
+    const keyed = this.#keyed
+    while (this.#done < to) {
+      const stop = keyed ? this.#nextKept(to) : this.#done
+      if (stop === this.#done) this.next(this.#done)
+      else if (this.#list) this.#readRest(keyed!, this.#list, stop)
+      else this.#readNumbers(keyed!, stop)
+    }
+    if (this.#done < this.#rows) return
+    this.#kept.clear()
+    this.#isKept = undefined
+  }
+
+  /** The first row from `#done` on that is in `#kept`, or `to`. */
+  #nextKept(to: number): number {
+    if (this.#done >= this.#keptTo) return to
+    if (!this.#isKept) {
+      this.#isKept = new Uint8Array(this.#rows)
+      for (const row of this.#kept.keys()) this.#isKept[row] = 1
+    }
+    const row = this.#isKept.indexOf(1, this.#done)
+    return row < 0 ? to : Math.min(row, to)
+  }
+
   /** Reads on until a value is not a number. Does what `next` does, but a column of numbers takes half the time. */
-  #readNumbers({ records, key }: Keyed): void {
+  #readNumbers({ records, key }: Keyed, to: number): void {
     const numbers = (this.#numbers ??= new Float64Array(this.#rows))
     let row = this.#done, value: unknown
     try {
-      while (row < numbers.length && typeof (value = records[row][key]) === 'number') numbers[row++] = value
-    } finally {
-      if (row > this.#done) {
-        this.#kinds |= Kind.number
-        this.#done = row
-      }
-    }
+      while (row < to && typeof (value = records[row][key]) === 'number') numbers[row++] = value
+    } finally { this.#haveRead(row, Kind.number) }
     // Reading it again would run a getter twice.
-    if (row < numbers.length) this.#note(row, value)
+    if (row < to) this.#note(row, value)
+  }
+
+  /** The same for a column that holds more than numbers. This one is fast for text. */
+  #readRest({ records, key }: Keyed, list: Array<unknown>, to: number): void {
+    let row = this.#done
+    try {
+      for (; row < to; row++) {
+        const value = records[row][key]
+        if (typeof value === 'string') { list[row] = value; continue }
+        this.#haveRead(row, Kind.string)
+        this.#note(row, value)
+      }
+    } finally { this.#haveRead(row, Kind.string) }
+  }
+
+  /** Raises `#done`, after rows that all have values of one kind. */
+  #haveRead(rows: number, kind: number): void {
+    if (rows <= this.#done) return
+    this.#kinds |= kind
+    this.#done = rows
   }
 
   /** A new list that starts with the numbers of the rows so far. */

@@ -16,8 +16,6 @@ function alloc(x: EngineExports, bytes: number): number {
   return at
 }
 
-const endsInHalf = (value: string) => (value.charCodeAt(value.length - 1) & 0xfc00) === 0xd800
-
 /** The engine only refuses what this package should never ask, so that is a bug here. */
 function checked(call: string, result: number): number {
   if (result < 0) throw new Error(`${call} failed with ${result}. This is a bug in the table library.`)
@@ -50,18 +48,22 @@ export class EngineTable {
     const rows = this.#rows, ends = new Uint32Array(rows + 1), parts: Array<Uint8Array> = []
     let units = 0, ascii = true
     for (let from = 0; from < rows; from += BATCH) {
-      const to = Math.min(rows, from + BATCH), start = units, batch = new Array<string>(to - from)
+      const to = Math.min(rows, from + BATCH), start = units
       let text = ''
-      for (let i = from; i < to; i++) { const value = read(i); batch[i - from] = value; text += value; units += value.length; ends[i + 1] = units }
+      for (let i = from; i < to; i++) { const value = read(i); text += value; units += value.length; ends[i + 1] = units }
       let part = encoder.encode(text)
       if (part.length !== text.length) {
         ascii = false
         // Two halves in neighboring rows look whole in `text`. The first of them then ends its row.
-        if (!text.isWellFormed() || batch.some(endsInHalf)) return false
+        if (!text.isWellFormed()) return false
+        for (let i = from; i < to; i++) if ((text.charCodeAt(ends[i + 1]! - start - 1) & 0xfc00) === 0xd800) return false
         if (fold) {
-          let lower = ''
+          let lower = '', end = 0
           units = start
-          for (let i = from; i < to; i++) { const value = batch[i - from]!.toLowerCase(); lower += value; units += value.length; ends[i + 1] = units }
+          for (let i = from; i < to; i++) {
+            const value = text.slice(end, end = ends[i + 1]! - start).toLowerCase()
+            lower += value; units += value.length; ends[i + 1] = units
+          }
           part = encoder.encode(lower)
         }
       }

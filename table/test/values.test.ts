@@ -107,3 +107,21 @@ test('a getter that is read by its key runs once per row', () => {
     expect(read).toEqual(list.map((_, row) => row))
   }
 })
+test('reading the whole column goes around the rows that were read before', () => {
+  for (const list of [[1, 2, 3, 4, 5, 6], ['a', 'b', 'c', 'd', 'e', 'f'], [1, 'b', null, 'd', 5, undefined]]) for (const before of [[0], [5, 2], [1, 2, 4], [0, 1, 2, 3, 4, 5]]) {
+    const read: Array<number> = [], records = list.map((v, row) => ({ get v() { read.push(row); return v } }))
+    const values = new ColumnValues(6, (row) => records[row]!.v, { records, key: 'v' })
+    expect([values.all(1)![0], ...before.map((row) => values.read(row))]).toEqual([list[0], ...before.map((row) => list[row])])
+    expect([Array.from(values.all(3)!).slice(0, 3), values.read(4), Array.from(values.all()!)]).toEqual([list.slice(0, 3), list[4], list])
+    expect(read.toSorted()).toEqual([0, 1, 2, 3, 4, 5])
+  }
+})
+test('all stops at the last row, and does not call an accessor', () => {
+  const [called, keyed] = both('a', 'b')
+  expect([called!.all(), Array.from(keyed!.all(9)!)]).toEqual([undefined, ['a', 'b']])
+  called!.kinds()
+  expect(called!.all()).toEqual(['a', 'b'])
+})
+test('first is the first value that is there', () => {
+  for (const [list, expected] of [[[undefined, null, 0, 'a'], 0], [['', 1], ''], [[null, undefined], undefined], [[], undefined]] as Array<[Array<unknown>, unknown]>) for (const values of both(...list)) expect(values.first()).toBe(expected)
+})

@@ -45,7 +45,50 @@ export interface CreatedSortFn<TData> extends SortFnDef<TData> {
 export type BuiltInSortFn = 'alphanumeric' | 'alphanumericCaseSensitive' | 'basic' | 'datetime' | 'text' | 'textCaseSensitive'
 export type SortFnOption<TData> = 'auto' | BuiltInSortFn | keyof SortFns | SortFn<TData>
 
+/** Declare the names in `options.filterFns` with `declare module` to use them as a `filterFn`. */
+export interface FilterFns {}
+/** Declare with `declare module` what your filter functions give to `addMeta`. */
+export interface FilterMeta {}
+
+export interface ColumnFilter {
+  id: string
+  value: unknown
+}
+/** A row has to pass all of them. */
+export type ColumnFiltersState = Array<ColumnFilter>
+
+/** Says whether a row passes. `addMeta` keeps something for `row.columnFiltersMeta`, such as how well it matched. */
+export interface FilterFn<TData> {
+  (row: Row<TData>, columnId: string, filterValue: any, addMeta?: (meta: FilterMeta) => void): boolean
+  /** Prepares the filter value, once for all rows. */
+  resolveFilterValue?: ((filterValue: any) => any) | undefined
+  /** Prepares each value before it is compared. Only for functions made with `constructFilterFn`, as the built-in ones are. */
+  resolveDataValue?: ((value: any) => any) | undefined
+  /** Whether setting this value removes the filter. Defaults to empty text. `undefined` always does. */
+  autoRemove?: ((filterValue: any, column?: Column<TData>) => boolean) | undefined
+}
+/** What `constructFilterFn` makes a filter function from. */
+export interface FilterFnDef<TData> {
+  /** Compares a value with the filter value, both already prepared. */
+  filter: (value: any, filterValue: any, row: Row<TData>, columnId: string, addMeta?: (meta: FilterMeta) => void) => boolean
+  resolveFilterValue?: ((filterValue: any) => any) | undefined
+  resolveDataValue?: ((value: any) => any) | undefined
+  autoRemove?: ((filterValue: any) => boolean) | undefined
+}
+/** Works with the rows of any table. */
+export interface CreatedFilterFn<TData> extends FilterFnDef<TData> {
+  <TRowData>(row: Row<TRowData>, columnId: string, filterValue: any, addMeta?: (meta: FilterMeta) => void): boolean
+}
+export type BuiltInFilterFn =
+  | 'arrHas' | 'arrIncludes' | 'arrIncludesAll' | 'arrIncludesSome' | 'between' | 'betweenInclusive' | 'empty' | 'endsWith' | 'equals'
+  | 'equalsString' | 'equalsStringSensitive' | 'inDateRange' | 'inNumberRange' | 'includesString' | 'includesStringSensitive' | 'notEmpty'
+  | 'startsWith' | 'weakEquals'
+export type FilterFnOption<TData> = 'auto' | BuiltInFilterFn | keyof FilterFns | FilterFn<TData>
+
 export interface TableState {
+  columnFilters: ColumnFiltersState
+  /** Searches every column that allows it. `undefined`, `null` and empty text search nothing. */
+  globalFilter?: any
   sorting: SortingState
   /** Pages are on exactly when this is set. */
   pagination?: PaginationState
@@ -96,6 +139,20 @@ export interface TableOptions<TData> {
   maxMultiSortColCount?: number
   /** Whether a click keeps the columns that are sorted already. Defaults to whether Shift is down. */
   isMultiSortEvent?: (event: unknown) => boolean
+  onColumnFiltersChange?: OnChangeFn<ColumnFiltersState>
+  onGlobalFilterChange?: OnChangeFn<any>
+  /** `data` is filtered already. */
+  manualFiltering?: boolean
+  /** Filter functions that column definitions and `globalFilterFn` can name. One with the name of a built-in function replaces it. */
+  filterFns?: Record<string, FilterFn<TData>>
+  /** `false` turns off the filters of columns and the global one. */
+  enableFilters?: boolean
+  enableColumnFilters?: boolean
+  enableGlobalFilter?: boolean
+  /** Defaults to `'auto'`, which is `includesString`. */
+  globalFilterFn?: FilterFnOption<TData>
+  /** Which columns the global filter searches. Defaults to those whose first value is text or a number, and those that ask for it. */
+  getColumnCanGlobalFilter?: (column: Column<TData>) => boolean
   autoResetAll?: boolean
   autoResetPageIndex?: boolean
   autoResetSorting?: boolean
@@ -158,7 +215,36 @@ export interface ColumnSortingMethods<TData> {
   getSortFn(): SortFn<TData>
 }
 
-export interface Table<TData> extends PaginationMethods, SortingMethods {
+export interface FilteringMethods<TData> {
+  /** Leaves out filters whose value removes them, such as empty text. */
+  setColumnFilters(updater: Updater<ColumnFiltersState>): void
+  /** Returns to `initialState`, or with `true` to no filters. */
+  resetColumnFilters(defaultState?: boolean): void
+  setGlobalFilter(updater: Updater<any>): void
+  /** Returns to `initialState`, or with `true` to no global filter. */
+  resetGlobalFilter(defaultState?: boolean): void
+  getGlobalAutoFilterFn(): FilterFn<TData>
+  /** Undefined if `globalFilterFn` names a function that is not there. The global filter then does nothing. */
+  getGlobalFilterFn(): FilterFn<TData> | undefined
+}
+
+export interface ColumnFilteringMethods<TData> {
+  /** Filters by this column. `undefined`, and what `autoRemove` of its function says, removes the filter. */
+  setFilterValue(updater: Updater<any>): void
+  getFilterValue(): unknown
+  getIsFiltered(): boolean
+  /** The place in `state.columnFilters`, or -1. */
+  getFilterIndex(): number
+  /** Whether to offer a filter. One that is set anyway still works. */
+  getCanFilter(): boolean
+  getCanGlobalFilter(): boolean
+  /** The built-in function that suits the first value. */
+  getAutoFilterFn(): FilterFn<TData>
+  /** Undefined if `filterFn` names a function that is not there. The filter then does nothing. */
+  getFilterFn(): FilterFn<TData> | undefined
+}
+
+export interface Table<TData> extends PaginationMethods, SortingMethods, FilteringMethods<TData> {
   readonly options: TableOptions<TData>
   readonly initialState: TableState
   readonly store: TableStore
@@ -191,7 +277,7 @@ export interface Table<TData> extends PaginationMethods, SortingMethods {
   getVisibleRows(from: number, to: number): Array<Row<TData>>
 }
 
-export interface Column<TData, TValue = unknown> extends ColumnSortingMethods<TData> {
+export interface Column<TData, TValue = unknown> extends ColumnSortingMethods<TData>, ColumnFilteringMethods<TData> {
   readonly table: Table<TData>
   id: string
   columnDef: ColumnDef<TData, TValue>
@@ -215,6 +301,10 @@ export interface Row<TData> {
   original: TData
   depth: number
   subRows: Array<Row<TData>>
+  /** What each filter said about this row, by column id, and under `__global__` for the global filter. Only `false` drops a row. */
+  columnFilters: Record<string, boolean>
+  /** What filter functions gave to `addMeta`, by the id of the column that they looked at. */
+  columnFiltersMeta: Record<string, FilterMeta>
   getValue<TValue>(columnId: string): TValue
   /** Like `getValue`, with `renderFallbackValue` for `null` and `undefined`. */
   renderValue<TValue>(columnId: string): TValue
@@ -276,6 +366,10 @@ interface ColumnDefBase<TData, TValue> {
   sortDescFirst?: boolean
   enableSorting?: boolean
   enableMultiSort?: boolean
+  /** A built-in function, one of `options.filterFns`, or a function. Defaults to `'auto'`, which looks at the first value. */
+  filterFn?: FilterFnOption<TData>
+  enableColumnFilter?: boolean
+  enableGlobalFilter?: boolean
 }
 interface IdIdentifier<TData, TValue> {
   id: string

@@ -1,14 +1,15 @@
 // From TanStack Table 9.3.8, MIT. See LICENSE-TANSTACK.
 import { Columns } from './columns.ts'
+import * as filtering from './features/filtering.ts'
 import * as pagination from './features/pagination.ts'
 import * as sorting from './features/sorting.ts'
 import { Pipeline } from './pipeline.ts'
 import { rowId } from './rows.ts'
 import { Store, cloneState, functionalUpdate, checkOptions } from './state.ts'
-import type { Column, ColumnDef, PaginationMethods, Row, RowModel, SortingMethods, Table, TableOptions, TableState, Updater } from './types.ts'
+import type { Column, ColumnDef, FilteringMethods, PaginationMethods, Row, RowModel, SortingMethods, Table, TableOptions, TableState, Updater } from './types.ts'
 
 /** The table as this package sees it. The features add their methods below. */
-export interface TableInstance<TData> extends PaginationMethods, SortingMethods {}
+export interface TableInstance<TData> extends PaginationMethods, SortingMethods, FilteringMethods<TData> {}
 export class TableInstance<TData> implements Table<TData> {
   options: TableOptions<TData>
   readonly initialState: TableState
@@ -74,7 +75,7 @@ export class TableInstance<TData> implements Table<TData> {
   getRowModel(): RowModel<TData> { return this.getPaginatedRowModel() }
   getVisibleRows(from: number, to: number): Array<Row<TData>> { return this._pipeline.rows('sorted', from, to) }
 }
-Object.assign(TableInstance.prototype, pagination.tableMethods, sorting.tableMethods)
+Object.assign(TableInstance.prototype, pagination.tableMethods, sorting.tableMethods, filtering.tableMethods)
 const methods = Object.entries(Object.getOwnPropertyDescriptors(TableInstance.prototype)).flatMap(([name, { value }]) => (value && name !== 'constructor' ? [[name, value] as const] : []))
 
 const defaultColumn: Partial<ColumnDef<any, any>> = {
@@ -84,10 +85,11 @@ const defaultColumn: Partial<ColumnDef<any, any>> = {
   },
   cell: ({ renderValue }) => renderValue<any>()?.toString?.() ?? null,
   ...sorting.defaultColumn,
+  ...filtering.defaultColumn,
 }
 
 function initialStateOf({ initialState = {} }: TableOptions<any>): TableState {
-  const state = { ...cloneState(initialState), sorting: cloneState(initialState.sorting ?? []) }
+  const state = { ...cloneState(initialState), columnFilters: cloneState(initialState.columnFilters ?? []), sorting: cloneState(initialState.sorting ?? []) }
   if (state.pagination) state.pagination = { ...pagination.getDefaultPaginationState(), ...state.pagination }
   return state
 }

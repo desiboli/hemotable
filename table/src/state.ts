@@ -7,8 +7,6 @@ import type { OnChangeFn, TableOptions, TableState, TableStore, Updater } from '
  * Not here are `on…Change`, `manual…` and `autoReset…`: they are about work that we do not do, so leaving it undone is right.
  */
 const later = new Set([
-  'columnFilters', 'enableFilters', 'enableColumnFilters', 'filterFns',
-  'globalFilter', 'enableGlobalFilter', 'getColumnCanGlobalFilter', 'globalFilterFn',
   'getSubRows', 'filterFromLeafRows', 'maxLeafRowFilterDepth',
   'expanded', 'enableExpanding', 'getIsRowExpanded', 'getRowCanExpand', 'paginateExpandedRows',
   'grouping', 'enableGrouping', 'groupedColumnMode', 'aggregationFns',
@@ -53,13 +51,17 @@ export function checkOptions(options: TableOptions<any>): void {
 export const functionalUpdate = <T>(updater: Updater<T>, old: T): T => (typeof updater === 'function' ? (updater as (old: T) => T)(old) : updater)
 
 /** Copies lists and plain objects, so that nobody else can change them. */
-export function cloneState<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(cloneState) as T
-  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cloneState(inner)])) as T : value
+export function cloneState<T>(value: T, depth = Infinity): T {
+  if (!depth) return value
+  if (Array.isArray(value)) return value.map((inner) => cloneState(inner, depth - 1)) as T
+  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cloneState(inner, depth - 1)])) as T : value
 }
 
+/** How deep settings nest: a list of filters, whose values are lists. */
+export const DEPTH = 3
+
 /** Compares settings by what they hold, as deep as they nest. Anything deeper must be the same object. */
-function same(a: unknown, b: unknown, depth = 3): boolean {
+export function same(a: unknown, b: unknown, depth = DEPTH): boolean {
   if (Object.is(a, b)) return true
   if (!depth || !isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b) || a.length !== b.length) return false
   const keys = Object.keys(a)
@@ -92,27 +94,33 @@ export class Store implements TableStore {
 
   /** Takes the values that the caller owns from now on. One that is undefined means the initial value. */
   control(state: Partial<TableState> = {}): void {
-    this.#controlled = Object.fromEntries(Object.entries(state).map(([key, value]) => [key, value === undefined ? this.#initial[key as keyof TableState] : value]))
+    this.#controlled = this.#kept(Object.fromEntries(Object.entries(state).map(([key, value]) => [key, value === undefined ? this.#initial[key as keyof TableState] : value])))
     this.#own = { ...this.#own, ...this.#controlled }
     this.#refresh()
   }
 
+  /** What `change` returns is new unless it is the same object, because a filter may compare the objects in its value with `===`. */
   set<K extends keyof TableState>(key: K, change: (old: TableState[K]) => TableState[K]): void {
     this.#own = { ...this.#own, [key]: change(this.#own[key]) }
     this.#refresh()
   }
 
   reset(): void {
-    this.#own = cloneState(this.#initial)
+    this.#own = this.#kept(cloneState(this.#initial))
     this.#refresh()
+  }
+
+  /** The same settings, with the objects of now for those that did not change. */
+  #kept<T extends Partial<TableState>>(settings: T): T {
+    const now = this.#state as unknown as Plain
+    return Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, same(now[key], value) ? now[key] : value])) as T
   }
 
   #refresh(): void {
     const old = this.#state as unknown as Plain, next: Plain = { ...this.#own, ...this.#controlled }
     let changed = false
     for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-      if (same(old[key], next[key])) next[key] = old[key]
-      else changed = true
+      if (!Object.is(old[key], next[key])) changed = true
     }
     if (!changed) return
     this.#state = next as unknown as TableState

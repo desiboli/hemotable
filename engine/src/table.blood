@@ -189,9 +189,14 @@ pub fn filter(mut t: Table, marks: [u32]) -> i32 {
     for m: u64 in 0..marks.len {
         for i: u64 in 0..n { passes[i] = passes[i] & t.marks[marks[m].to_u64()][i] }
     }
-    for i: u64 in 0..n { if passes[i] != 0u8 { t.passing.push(i.to_u32()) } }
+    // Writes every row, and moves on after one that passes. Without a branch this takes a third of the time.
+    let passing = Vec.filled(n, 0u32)
+    let count: u64 = 0
+    for i: u64 in 0..n { passing[count] = i.to_u32(); count += passes[i].to_u64() }
+    passing.truncate(count)
+    t.passing = move passing
     t.passes = move passes
-    t.passing.len().to_i32()
+    count.to_i32()
 }
 
 /// `flags` per column: 1 is descending, 2 puts missing values first.
@@ -215,8 +220,12 @@ pub fn sort(mut t: Table, slots: [u32], flags: [u32]) -> i32 {
         for c: u64 in 0..slots.len { t.ordered_by.push(slots[c]); t.ordered_by.push(flags[c]) }
     }
     if !t.filtered { return t.rows.to_i32() }
-    for i: u64 in 0..n { let r = t.order[i]; if t.passes[r.to_u64()] != 0u8 { t.shown.push(r) } }
-    t.shown.len().to_i32()
+    let shown = Vec.filled(n, 0u32)
+    let count: u64 = 0
+    for i: u64 in 0..n { let r = t.order[i]; shown[count] = r; count += t.passes[r.to_u64()].to_u64() }
+    shown.truncate(count)
+    t.shown = move shown
+    count.to_i32()
 }
 
 /// One column needs no sort, because `perm` lists its rows by rank already, ties in data order and missing rows last.

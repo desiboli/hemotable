@@ -1,8 +1,9 @@
 // From TanStack Table 9.3.8, MIT. See LICENSE-TANSTACK.
 // Turns column definitions into columns.
+import * as filtering from './features/filtering.ts'
 import * as pagination from './features/pagination.ts'
 import * as sorting from './features/sorting.ts'
-import type { AccessorFn, Column, ColumnDef, ColumnHelper, ColumnSortingMethods, Table, TableOptions } from './types.ts'
+import type { AccessorFn, Column, ColumnDef, ColumnFilteringMethods, ColumnHelper, ColumnSortingMethods, Table, TableOptions } from './types.ts'
 
 /** Every part that some kind of column definition has. */
 interface AnyColumnDef<TData> {
@@ -14,7 +15,7 @@ interface AnyColumnDef<TData> {
 }
 
 /** The features add their methods below. */
-export interface TableColumn<TData> extends ColumnSortingMethods<TData> {}
+export interface TableColumn<TData> extends ColumnSortingMethods<TData>, ColumnFilteringMethods<TData> {}
 export class TableColumn<TData> implements Column<TData> {
   declare readonly table: Table<TData>
   id: string
@@ -39,7 +40,7 @@ export class TableColumn<TData> implements Column<TData> {
   getFlatColumns(): Array<Column<TData>> { return [this, ...this.columns.flatMap((column) => column.getFlatColumns())] }
   getLeafColumns(): Array<Column<TData>> { return this.columns.length ? this.columns.flatMap((column) => column.getLeafColumns()) : [this] }
 }
-Object.assign(TableColumn.prototype, pagination.columnMethods, sorting.columnMethods)
+Object.assign(TableColumn.prototype, pagination.columnMethods, sorting.columnMethods, filtering.columnMethods)
 
 function columnId(def: AnyColumnDef<any>): string {
   const id = def.id ?? (def.accessorKey === undefined ? undefined : String(def.accessorKey).replaceAll('.', '_')) ?? (typeof def.header === 'string' ? def.header : undefined)

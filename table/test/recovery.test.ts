@@ -1,7 +1,8 @@
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { EngineTable } from '../src/engine/client.ts'
 import { attempt, openTables, stop } from '../src/engine/instance.ts'
 import { crash } from './crash.ts'
-import { columns, ids, numbered, people } from './helpers.ts'
+import { columns, ids, numbered, people, values } from './helpers.ts'
 import { constructTable } from './table.ts'
 
 beforeEach(stop)
@@ -287,4 +288,125 @@ test('a read inside a sort function that releases memory leaves the outer sort a
   const visit = detour('w'), sortFn = (a: any, b: any) => { visit(table); table._pipeline.release(); return a.getValue('v') - b.getValue('v') }
   const table: any = constructTable({ data: pairs, columns: [{ accessorKey: 'v', sortFn }, { accessorKey: 'w' }], initialState: { sorting: [{ id: 'v', desc: true }] } })
   expect([ids(table), openTables()]).toEqual(['3 2 1 0', 0])
+})
+
+const above = (row: any, id: string, value: number) => row.getValue(id) > value
+/** Filters and sorts by `w` and reads the table once, in the middle of a read, and then puts the settings back. */
+const filterDetour = () => {
+  let done = false
+  return (table: any) => {
+    if (done) return
+    done = true
+    const { columnFilters, sorting } = table.store.state
+    table.setColumnFilters([{ id: 'w', value: 2 }]); table.setSorting([{ id: 'w', desc: true }])
+    expect(ids(table)).toBe('2 1')
+    table.setColumnFilters(columnFilters); table.setSorting(sorting)
+  }
+}
+/** Shows the pairs whose `v` is above 1, last one first. */
+const filteredPairs = (v: object = {}, options: object = {}) => constructTable({
+  data: pairs, columns: [{ accessorKey: 'v', filterFn: above, ...v }, { accessorKey: 'w', filterFn: above }],
+  initialState: { columnFilters: [{ id: 'v', value: 1 }], sorting: [{ id: 'v', desc: true }] }, ...options,
+})
+/** All of the work that runs user code while the table is filtered. `run` gets the table. */
+const inFilters: Array<[string, (run: (table: any) => void) => any]> = [
+  ['a filter function', (run) => { const table = filteredPairs({ filterFn: (row: any, id: string, value: number) => { run(table); return above(row, id, value) } }); return table }],
+  ['an accessor', (run) => { const table = filteredPairs({ id: 'v', accessorKey: undefined, accessorFn: (row: any) => { run(table); return row.v } }); return table }],
+  ['the text of a value', (run) => {
+    const table = filteredPairs({ id: 'v', accessorKey: undefined, accessorFn: (row: any) => ({ toString: () => { run(table); return row.v > 1 ? '1' : '' } }), filterFn: 'includesString', sortFn: (a: any, b: any) => a.index - b.index })
+    return table
+  }],
+  ['a global filter function', (run) => {
+    const table = filteredPairs({}, { globalFilterFn: (row: any, id: string, value: number) => { run(table); return id === 'v' && above(row, id, value) }, initialState: { globalFilter: 1, sorting: [{ id: 'v', desc: true }] } })
+    return table
+  }],
+]
+test.each(inFilters)('%s may filter and sort its own table', (_, make) => {
+  const table = make(filterDetour())
+  expect([ids(table), table.getRowCount()]).toEqual(['3 2 1', 3])
+  table.setSorting([])
+  expect(ids(table)).toBe('1 2 3')
+  table.setColumnFilters([{ id: 'w', value: 2 }])
+  expect(ids(table)).toBe('1 2')
+})
+test.each(inFilters)('%s may set new data once, and the read starts again', (_, make) => {
+  const reads: Array<(table: any) => unknown> = [(table) => ids(table).split(' ').length, (table) => table.getRowCount(), (table) => table.getFilteredRowModel().rows.length, (table) => table.getVisibleRows(0, 9).length]
+  for (const read of reads) {
+    let done = false
+    const table = make((table) => { if (!done) { done = true; change(table, { data: [...pairs, ...pairs] }) } })
+    expect(read(table)).toBe(6)
+    expect(read(table)).toBe(6)
+  }
+})
+test.each(inFilters)('%s that always sets new data ends in an error, and the table works without it', (_, make) => {
+  const table = make((table) => change(table, { data: pairs.slice() }))
+  expect(() => table.getRowCount()).toThrow('new data')
+  expect(() => table.getRowModel()).toThrow('new data')
+  table.setGlobalFilter(undefined); change(table, { columns: [{ accessorKey: 'w' }] })
+  expect(ids(table)).toBe('0 1 2 3')
+})
+test.each(inFilters)('%s that throws halfway spoils nothing', (_, make) => {
+  let calls = 0, broken = true
+  const table = make(() => { if (broken && ++calls > 2) throw new Error('bad row') })
+  expect(() => table.getRowModel()).toThrow('bad row')
+  expect(() => table.getRowCount()).toThrow('bad row')
+  broken = false
+  expect([ids(table), table.getRowCount()]).toEqual(['3 2 1', 3])
+})
+test.each(inFilters)('%s may crash the engine or have it release memory', (_, make) => {
+  let crashed = false
+  const table = make(() => { if (!crashed) { crashed = true; expect(crash).toThrow('crashed') } })
+  expect([ids(table), table.getRowCount()]).toEqual(['3 2 1', 3])
+  const releasing = make((table) => table._pipeline.release())
+  releasing.getRowCount()
+  expect(ids(releasing)).toBe('3 2 1')
+})
+test('any option that repairs a filter function that throws is enough', () => {
+  const broken = () => { throw new Error('bad row') }, named = [{ accessorKey: 'v', filterFn: 'custom' }], filtered = { initialState: { columnFilters: [{ id: 'v', value: 1 }], globalFilter: '' } }
+  for (const [options, repair, expected] of [
+    [{ columns: [{ accessorKey: 'v', filterFn: broken }] }, { columns: [{ accessorKey: 'v', filterFn: above }] }, '1 2 3'],
+    [{ columns: named, filterFns: { custom: broken } }, { filterFns: { custom: above } }, '1 2 3'],
+    [{ columns: [{ accessorKey: 'v' }], defaultColumn: { filterFn: broken } }, { defaultColumn: { filterFn: above } }, '1 2 3'],
+    [{ columns: named, filterFns: { custom: broken } }, { manualFiltering: true }, '0 1 2 3'],
+    [{ columns: [{ accessorKey: 'v' }], globalFilterFn: broken, initialState: { globalFilter: 1 } }, { globalFilterFn: above }, '1 2 3'],
+    [{ columns: [{ accessorKey: 'v' }], globalFilterFn: broken, initialState: { globalFilter: 1 } }, { enableGlobalFilter: false }, '0 1 2 3'],
+  ] as Array<[any, any, string]>) {
+    const table = constructTable({ data: pairs, ...filtered, ...options })
+    expect(() => table.getRowModel()).toThrow('bad row')
+    expect(() => table.getRowCount()).toThrow('bad row')
+    change(table, repair)
+    expect(ids(table)).toBe(expected)
+  }
+})
+test('a filtered table survives a crash between two reads, whatever it needs next', () => {
+  const crashNow = () => expect(crash).toThrow('crashed')
+  const table = constructTable({
+    data: numbered(30), columns: [{ accessorKey: 'name', sortFn: 'text' }, { accessorKey: 'age', filterFn: (row: any, id: string, value: number) => row.getValue(id) > value }],
+    initialState: { columnFilters: [{ id: 'name', value: '1' }, { id: 'age', value: 9 }], sorting: [{ id: 'age', desc: true }], pagination: { pageIndex: 0, pageSize: 3 } },
+  })
+  expect(ids(table)).toBe('21 19 18')
+  crashNow(); table.nextPage()
+  expect(ids(table)).toBe('17 16 15')
+  crashNow(); table.setSorting([{ id: 'name', desc: false }])
+  expect(ids(table)).toBe('13 14 15')
+  crashNow(); table.getColumn('name').setFilterValue('2')
+  expect([ids(table), table.getRowCount()]).toEqual(['22 23 24', 11])
+  crashNow(); table.setColumnFilters([{ id: 'age', value: 27 }]); table.firstPage()
+  expect(ids(table)).toBe('28 29')
+})
+test('an engine that keeps crashing names what it searches and filters, and no values', () => {
+  const table = constructTable({ data: values('secret'), columns: [{ accessorKey: 'v' }, { accessorKey: 'w', filterFn: () => true }], initialState: { columnFilters: [{ id: 'v', value: 'secret' }] } })
+  const always = vi.spyOn(EngineTable.prototype, 'filter').mockImplementation(() => crash() as never)
+  expect(() => table.getRowModel()).toThrow(/^The table engine failed twice on: filter by column v$/)
+  always.mockRestore()
+  const search = vi.spyOn(EngineTable.prototype, 'setText').mockImplementation(() => crash() as never)
+  expect(() => table.getRowModel()).toThrow(/^The table engine failed twice on: search v$/)
+  search.mockRestore()
+  expect(ids(table)).toBe('0')
+})
+test('a value whose text sets longer data does not send the search past the end of its own', () => {
+  let done = false
+  const first = { toString: () => { if (!done) { done = true; change(table, { data: Array.from({ length: 9000 }, () => ({ v: 'new' })) }) } return 'old' } }
+  const table = constructTable({ data: [{ v: first }, ...Array.from({ length: 4999 }, () => ({ v: 'old' }))], columns: [{ accessorKey: 'v', filterFn: 'includesString' }], initialState: { columnFilters: [{ id: 'v', value: 'n' }] } })
+  expect(table.getRowCount()).toBe(9000)
 })
