@@ -10,7 +10,7 @@ import { fingerprint } from '../src/fingerprint.ts'
 import { scenarios } from '../src/scenarios/index.ts'
 import { pageScenarios } from '../src/scenarios/pages.ts'
 import { step1 } from '../src/step1.ts'
-import { onePage, saved, withLists, withoutSaved } from '../src/variants.ts'
+import { onePage, saved, withLists, withoutSaved, withRows } from '../src/variants.ts'
 import type { Driver, Lib, Scenario } from '../src/types.ts'
 
 const contenders: Array<[Driver, Lib]> = [[createTanstack, { ...tanstack, ...store }], [createTable, hemotable]]
@@ -18,7 +18,7 @@ const open = (scenario: Scenario, [driver, lib]: [Driver, Lib], create = (config
   scenario.setup({ size: Math.min(500, scenario.sizes.at(-1)!), major: 9, lib, create })
 const original = (id: string) => scenarios.find((scenario) => scenario.id === id.split('+')[0])!
 
-for (const scenario of [...withLists, ...withoutSaved]) {
+for (const scenario of [...withLists, ...withRows, ...withoutSaved]) {
   test(`${scenario.id} returns what the scenario itself returns`, async () => {
     for (const contender of contenders) {
       const [plain, variant] = await Promise.all([original(scenario.id), scenario].map(async (each) => {
@@ -56,6 +56,36 @@ test('both lists of every model are read while the clock runs, and none before',
     await run(state)
     assert.ok(asked.size, `${scenario.id} asks for no model`)
     assert.deepEqual([read.rowsById, read.flatRows, early], [asked, asked, []], scenario.id)
+  }
+})
+
+test('the number of rows that match is read after each change while the clock runs, and never before', async () => {
+  assert.deepEqual(withRows.map(({ id, sizes }) => [id, sizes]), pageScenarios.map(({ id, sizes }) => [`${id}+rows`, sizes]))
+  for (const scenario of withRows) {
+    const logs = await Promise.all(contenders.map(async ([driver, lib]) => {
+      const log: Array<string | number> = []
+      let data: Array<any> = []
+      const { prepare, run } = open(scenario, [driver, lib], (config) => {
+        const table = driver(lib, config), { getRowModel, getFilteredRowModel } = table
+        data = config.data
+        // TanStack asks for the filtered rows itself while it makes the page.
+        let isInside = false
+        table.getRowModel = () => { isInside = true; const model = getRowModel.call(table); isInside = false; log.push('page'); return model }
+        table.getFilteredRowModel = () => {
+          const model = getFilteredRowModel.call(table)
+          return isInside ? model : { get rows() { log.push(model.rows.length); return model.rows } }
+        }
+        return table
+      })
+      const state = prepare()
+      log.push('clock')
+      await run(state)
+      const texts = { 'page-filter+rows': ['s', 'sm', 'smi', 'smit'], 'page-filter-intl+rows': ['s', 'sm', 'smí', 'smít'] }[scenario.id] ?? ['']
+      const expected = texts.flatMap((text) => ['page', data.filter(({ name }) => name.toLowerCase().includes(text)).length])
+      assert.deepEqual(log, [...(state ? ['page'] : []), 'clock', ...expected], scenario.id)
+      return log
+    }))
+    assert.deepEqual(logs[0], logs[1])
   }
 })
 

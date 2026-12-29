@@ -1,11 +1,11 @@
 // TanStack Table and our table on the same scenarios, twice each.
-// Usage: node src/run-hemotable.ts <ids|step1|lists|fresh> <sizes|own> <out.json>    (lists and fresh are in variants.ts)
+// Usage: node src/run-hemotable.ts <ids|step1|lists|rows|fresh> <sizes|own> <out.json>    (lists, rows and fresh are in variants.ts)
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { inTurn, load, openBrowser } from './browser.ts'
 import { scenarios } from './scenarios/index.ts'
 import { step1 } from './step1.ts'
-import { withLists, withoutSaved } from './variants.ts'
+import { withLists, withoutSaved, withRows } from './variants.ts'
 import type { Failure, Timing } from './browser.ts'
 
 export const contenders = ['tanstack', 'hemotable'] as const
@@ -26,8 +26,9 @@ export interface Row extends Record<Contender, Timing | Failure> {
 
 if (import.meta.main) {
   const [ids, sizes, out] = process.argv.slice(2)
-  if (!ids || !sizes || !out) throw new Error('Usage: node src/run-hemotable.ts <ids|step1|lists|fresh> <sizes|own> <out.json>')
-  const all = [...scenarios, ...withLists, ...withoutSaved], groups: Record<string, ReadonlyArray<string>> = { step1, lists: withLists.map(({ id }) => id), fresh: withoutSaved.map(({ id }) => id) }
+  if (!ids || !sizes || !out) throw new Error('Usage: node src/run-hemotable.ts <ids|step1|lists|rows|fresh> <sizes|own> <out.json>')
+  const all = [...scenarios, ...withLists, ...withRows, ...withoutSaved], idsOf = (some: typeof all) => some.map(({ id }) => id)
+  const groups: Record<string, ReadonlyArray<string>> = { step1, lists: idsOf(withLists), rows: idsOf(withRows), fresh: idsOf(withoutSaved) }
   const chosen = (groups[ids] ?? ids.split(',')).map((id) => {
     const scenario = all.find((item) => item.id === id)
     if (!scenario) throw new Error(`There is no scenario ${id}`)

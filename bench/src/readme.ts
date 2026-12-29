@@ -10,7 +10,7 @@ import { scenarios as everyScenario } from './scenarios/index.ts'
 import { firstPage } from './scenarios/shared.ts'
 import { bold, changesOf, count, faster, isNearlyLost, isSwapped, largest, LEAST, lost, named, nameOf, nearlyLost, percent, results, sizeOf, slower, spread, judge, table, tally, verdictOf, wentFirst, whoTakes } from './summary.ts'
 import { step1 } from './step1.ts'
-import { onePage, saved, scenariosOf, withLists, withoutSaved } from './variants.ts'
+import { onePage, saved, scenariosOf, withLists, withoutSaved, withRows } from './variants.ts'
 import type { Contender, Row } from './run-hemotable.ts'
 import type { Scenario } from './types.ts'
 
@@ -38,11 +38,11 @@ const casesOf = (all: ReadonlyArray<Pick<Scenario, 'id' | 'sizes'>>) => all.flat
 /** Throws if a file is missing, was not finished, or lacks a case. */
 export function page(folder: string): string {
   const read = <T>(file: string): T => JSON.parse(readFileSync(path.join(folder, file), 'utf8'))
-  const scenarios = read<Rows>('scenarios.json'), lists = read<Rows>('lists.json'), pages = read<Rows>('pages.json'), fresh = read<Rows>('fresh.json')
+  const scenarios = read<Rows>('scenarios.json'), lists = read<Rows>('lists.json'), pages = read<Rows>('pages.json'), rows = read<Rows>('rows.json'), fresh = read<Rows>('fresh.json')
   const cold = read<Cold>('cold-start.json'), kept = read<Kept>('kept-table.json'), size = read<Size>('size.json')
   const gates = readdirSync(folder).flatMap((file) => file.match(/^gate-(\d+)\.json$/)?.[1] ?? []).map(Number).sort((a, b) => a - b).map((run) => ({ run, ...read<Gate>(`gate-${run}.json`) }))
 
-  for (const [file, data, expected] of [['scenarios.json', scenarios, scenariosOf(step1)], ['lists.json', lists, withLists], ['pages.json', pages, pageScenarios], ['fresh.json', fresh, withoutSaved]] as const)
+  for (const [file, data, expected] of [['scenarios.json', scenarios, scenariosOf(step1)], ['lists.json', lists, withLists], ['pages.json', pages, pageScenarios], ['rows.json', rows, withRows], ['fresh.json', fresh, withoutSaved]] as const)
     check(file, data, data.rows.map(({ id, size }) => `${id} ${size}`), casesOf(expected))
   check('cold-start.json', cold, cold.rows.map(({ size }) => `page-open ${size}`), coldSizes.map((size) => `page-open ${size}`))
   check('kept-table.json', kept)
@@ -50,16 +50,16 @@ export function page(folder: string): string {
   if (!gates.length) throw new Error('There is no run of the gate')
 
   // Runs of the gate add up over time, so they may come from other systems.
-  const files: Array<About> = [scenarios, lists, pages, fresh, cold, kept]
+  const files: Array<About> = [scenarios, lists, pages, rows, fresh, cold, kept]
   /** Something that has to be the same in every file that has it. */
   const only = (key: 'machine' | 'cores' | 'system' | 'chromium' | 'tanstack') => {
     const found = new Set([...files, size].flatMap((file: Partial<About>) => file[key] ?? []))
     if (found.size !== 1) throw new Error(`The files differ in ${key}: ${[...found].join(', ')}`)
     return [...found][0]
   }
-  const everyRow = [scenarios, lists, pages, fresh].flatMap(({ rows }) => rows), differed = everyRow.filter(({ same }) => !same)
+  const everyRow = [scenarios, lists, pages, rows, fresh].flatMap(({ rows }) => rows), differed = everyRow.filter(({ same }) => !same)
   const top = largest(scenarios.rows), samples = everyRow.flatMap((row) => [judge(row).tanstack.samples, judge(row).hemotable.samples])
-  const large = [["TanStack's scenarios", scenarios], ['With both lists read', lists], ['Page tasks', pages], ['Without saved work', fresh]] as const
+  const large = [["TanStack's scenarios", scenarios], ['With both lists read', lists], ['Page tasks', pages], ['Page tasks with all rows read', rows], ['Without saved work', fresh]] as const
   const unswapped = large.filter(([, { rows }]) => !isSwapped(rows))
   const loads = [...everyRow, ...cold.rows, ...kept.rows].map(({ load }) => load)
   const label = (row: Row) => (saved.includes(nameOf(row)) ? ' (saved work)' : '')
@@ -82,6 +82,7 @@ export function page(folder: string): string {
   const perKind = (some: (rows: ReadonlyArray<Row>) => ReadonlyArray<Row>, someColds: string) => `- **In its scenarios, at any size:** ${named(some(scenarios.rows))}.
 - **With both lists read:** ${named(some(lists.rows))}.
 - **In the page tasks:** ${named(some(pages.rows))}.
+- **In the page tasks with all rows read:** ${named(some(rows.rows))}.
 - **Without saved work:** ${named(some(fresh.rows))}.
 - **In the first table of a new page:** ${someColds}.`
   /** The part of TanStack that has the same features as ours. */
@@ -106,6 +107,7 @@ ${table(['', 'Faster', 'Within noise', 'Slower'], [
     headline(`**The same, with the lists \`rowsById\` and \`flatRows\` read as well**`, count(lists.rows)),
     headline(`The ${top.length} as they are, at all their sizes, ${scenarios.rows.length} cases`, count(scenarios.rows)),
     headline(`${largest(pages.rows).length} page tasks of our own, ${pages.rows.length} cases`, count(pages.rows)),
+    headline(`**The same, with \`getFilteredRowModel().rows.length\` read after each change**, ${rows.rows.length} cases`, count(rows.rows)),
     headline(`The ${saved.length} of all these that start from saved work, without that work, ${fresh.rows.length} cases`, count(fresh.rows)),
     headline(`The first table of a new page, at ${cold.rows.length} sizes`, tally(colds.map(({ verdict }) => verdict))),
   ])}
@@ -114,7 +116,7 @@ ${table(['', 'Faster', 'Within noise', 'Slower'], [
 
 **\`table.getRow(id)\` reads \`rowsById\`.** The first call makes that list for all rows that pass the filters. So does the first call after the data or the filters change. When all filters are cleared, that is the list of all rows, which we make only once until the data changes. If the id is not among them, we make the list of all rows as well.
 
-**We also make a row object only when it is read.** TanStack makes all of them. So where a case reads one page of a longer table, we make only the rows on that page. That is so in all page tasks, and in ${inWords(onePage)}. An app that also reads \`getFilteredRowModel().rows.length\`, for example, makes us make all rows that match. The second row of the table includes that work. For the page tasks it was not measured.
+**We also make a row object only when it is read.** TanStack makes all of them. So where a case reads one page of a longer table, we make only the rows on that page. That is so in all page tasks, and in ${inWords(onePage)}. An app that also reads \`getFilteredRowModel().rows.length\`, for example, makes us make all rows that match. The second row of the table includes that work. For the page tasks, the row below theirs includes it.
 
 **Where TanStack is faster**, with how many times as long we take:
 
@@ -145,7 +147,7 @@ ${table(['Table on this page', 'Our table', 'Started (UTC)', 'Load', "TanStack's
 - **Turns.** They take turns going first, and in the second pass the other one goes first.${unswapped.length ? ` **Not yet in these tables: ${unswapped.map(([what]) => what).join(', ')}.** There the same one went first in both passes, and the last column shows how often it was ours.` : ''}
 - **Times** are the median of ${Math.min(...samples)} to ${Math.max(...samples)} samples in milliseconds, with the smallest and largest sample behind it. Every run uses a new table, and a sample of a short case is the average of several runs.
 - **Two passes.** The tables show the times of the first pass and the ratios of both. Ratios are never rounded in our favor.
-- **Output.** ${differed.length ? `**It differed in ${named(differed)}.**` : `Both returned the same in all ${number(everyRow.length)} cases of the four large tables.`} This compares the ids of the rows in their order, or the values where a scenario reads them. It does not compare what is in \`rowsById\` and \`flatRows\`. For \`read-values\`, \`open-and-close\` and \`paginate\` it proves little: the first two return only a count, and the last only the first id of each page.
+- **Output.** ${differed.length ? `**It differed in ${named(differed)}.**` : `Both returned the same in all ${number(everyRow.length)} cases of the ${large.length} large tables.`} This compares the ids of the rows in their order, or the values where a scenario reads them. It does not compare what is in \`rowsById\` and \`flatRows\`. For \`read-values\`, \`open-and-close\` and \`paginate\` it proves little: the first two return only a count, and the last only the first id of each page.
 
 Run it again, from \`bench/\`. The second command takes every measurement in order and writes this page:
 
@@ -183,6 +185,14 @@ What the table has to do when a person opens, sorts or filters one that shows ${
 - **The \`-intl\` tasks** have accents in the names. There, JavaScript has to lower-case the text before the engine gets it.
 
 ${results(pages.rows, label)}
+
+## Page tasks with all rows read
+
+The page tasks once more, as in an app that also shows how many rows match. After each change, both libraries also read \`getFilteredRowModel().rows.length\` while the clock runs. That makes us make the objects of all rows that match, and not only the ${firstPage.pageSize} on the page. The last column has the ratios of the table above.
+
+**Nothing reads that number before the clock starts.** So we make all these row objects on the clock, and TanStack made them before it in every task but \`page-open\`. An app that also showed the number before the change has them already, so this table is harder on us than such an app.
+
+${results(rows.rows, label, ['Only the page read', plain])}
 
 ## Without saved work
 
@@ -238,7 +248,7 @@ ${table(['', 'Bytes'], [[`Ours, \`${size.table}\``, number(size.bytes.hemotable)
 - Firefox, Safari, and any other machine.
 - Memory.
 - Drawing the page. These times end when the table has returned its rows or values.
-- The page tasks with both lists or all rows read.
+- The page tasks with both lists read.
 - TanStack's other ${total - top.length} scenarios, which need headers, grouping, totals, facets, nested rows, selection or column features. Those are planned for steps 2 and 3.
 `
 }

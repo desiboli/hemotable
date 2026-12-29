@@ -12,6 +12,7 @@ const pages = pageScenarios.map(({ id }) => id).join(',')
 const steps: ReadonlyArray<[step: string, script: string, args: ReadonlyArray<string>]> = [
   ['gate', 'gate', []],
   ['pages', 'run-hemotable', [pages, 'own']],
+  ['rows', 'run-hemotable', ['rows', 'own']],
   ['scenarios', 'run-hemotable', ['step1', 'own']],
   ['lists', 'run-hemotable', ['lists', 'own']],
   ['fresh', 'run-hemotable', ['fresh', 'own']],

@@ -11,7 +11,7 @@ import { scenarios } from '../src/scenarios/index.ts'
 import { pageScenarios } from '../src/scenarios/pages.ts'
 import { step1 } from '../src/step1.ts'
 import { isSwapped } from '../src/summary.ts'
-import { withLists, withoutSaved } from '../src/variants.ts'
+import { withLists, withoutSaved, withRows } from '../src/variants.ts'
 import type { Scenario } from '../src/types.ts'
 
 const folder = path.join(import.meta.dirname, '../out/step-1')
@@ -22,7 +22,7 @@ test('the results page is what the files next to it give', () => {
 
 /** These were measured before the order was swapped. Empty this list after the full run. */
 const unswapped: ReadonlyArray<string> = ['scenarios.json', 'pages.json']
-for (const file of ['scenarios.json', 'lists.json', 'pages.json', 'fresh.json'])
+for (const file of ['scenarios.json', 'lists.json', 'pages.json', 'rows.json', 'fresh.json'])
   test(`${unswapped.includes(file) ? 'not yet: ' : ''}each contender goes first in half of the runs of every case in ${file}`, () => {
     assert.equal(isSwapped(JSON.parse(readFileSync(path.join(folder, file), 'utf8')).rows), !unswapped.includes(file))
   })
@@ -39,6 +39,7 @@ const made = (): Record<string, any> => ({
   'scenarios.json': { ...about, rows: rowsOf(step1.map((id) => scenarios.find((scenario) => scenario.id === id)!)) },
   'lists.json': { ...about, rows: rowsOf(withLists) },
   'pages.json': { ...about, rows: rowsOf(pageScenarios) },
+  'rows.json': { ...about, rows: rowsOf(withRows) },
   'fresh.json': { ...about, rows: rowsOf(withoutSaved) },
   'cold-start.json': { ...about, pages: 1, rows: colds() },
   'kept-table.json': { ...about, rows: (['tanstack', 'hemotable'] as const).map((role) => ({ id: 'core-flat', size: 1_000, role, load: 2, asIs: [2], kept: [1] })) },
@@ -62,12 +63,12 @@ function set({ rows }: any, id: string, first: number, second = first): void {
 }
 const line = (text: string, start: string) => text.split('\n').find((each) => each.startsWith(start)) ?? assert.fail(`No line starts with ${start}`)
 
-for (const file of ['scenarios.json', 'lists.json', 'pages.json', 'fresh.json', 'cold-start.json', 'kept-table.json', 'gate-1.json'])
+for (const file of ['scenarios.json', 'lists.json', 'pages.json', 'rows.json', 'fresh.json', 'cold-start.json', 'kept-table.json', 'gate-1.json'])
   test(`no page is written if ${file} was not finished`, () => {
     assert.throws(() => pageOf((files) => { delete files[file].finishedAt }), new RegExp(`${file} was not finished`))
   })
 
-for (const [file, at, missing] of [['scenarios.json', 2, 'search-as-you-type 10000'], ['lists.json', 41, 'filter-inDateRange\\+lists 100000'], ['pages.json', 4, 'page-sort-number 100000'], ['fresh.json', 13, 'page-filter-intl\\+fresh 1000000'], ['cold-start.json', 1, 'page-open 1000']] as const) {
+for (const [file, at, missing] of [['scenarios.json', 2, 'search-as-you-type 10000'], ['lists.json', 41, 'filter-inDateRange\\+lists 100000'], ['pages.json', 4, 'page-sort-number 100000'], ['rows.json', 20, 'page-filter-intl\\+rows 1000000'], ['fresh.json', 13, 'page-filter-intl\\+fresh 1000000'], ['cold-start.json', 1, 'page-open 1000']] as const) {
   test(`no page is written if ${file} lacks a case`, () => {
     assert.throws(() => pageOf((files) => { files[file].rows.splice(at, 1) }), new RegExp(`${file}.*${missing}`))
   })
@@ -84,7 +85,7 @@ test('no page is written without a run of the gate, or from files of two browser
 test('if we win everything, the page names no loss', () => {
   const text = pageOf()
   assert.match(line(text, "| 42 of TanStack's 71 scenarios"), /\| 42 \| 0 \| 0 \|/)
-  for (const kind of ['In its scenarios, at any size', 'With both lists read', 'In the page tasks', 'Without saved work', 'In the first table of a new page'])
+  for (const kind of ['In its scenarios, at any size', 'With both lists read', 'In the page tasks', 'In the page tasks with all rows read', 'Without saved work', 'In the first table of a new page'])
     assert.deepEqual(text.split('\n').filter((each) => each.startsWith(`- **${kind}:**`)), [`- **${kind}:** none.`, `- **${kind}:** none.`])
 })
 
@@ -94,6 +95,18 @@ test('the page stays true when a win turns into a loss', () => {
   assert.match(line(text, '- **With both lists read:**'), /`growing-log` at 100,000 rows at start \(2\.00 and 2\.50\), `paginate` at 200,000 rows \(2\.00 and 2\.50\)/)
   assert.match(line(text, '- **`growing-log`'), / At 100,000 rows at start, TanStack takes 2\.00 and 2\.00 times as long as we do\. With both lists read, we take 2\.00 and 2\.50 times as long as TanStack\./)
   assert.match(line(text, '**`paginate`'), / At 200,000 rows, we take 2\.00 and 2\.50 times as long as TanStack\. Without the lists, TanStack takes 2\.00 and 2\.00 times as long as we do\./)
+})
+
+test('the page tasks with all rows read have their own count, table and losses', () => {
+  const text = pageOf((files) => { set(files['rows.json'], 'page-flip+rows', 4, 5); set(files['rows.json'], 'page-open+rows', 1, 3) })
+  const counts = text.split('\n').filter((each) => /^\| .*\d+ cases \|/.test(each))
+  assert.match(counts[counts.findIndex((each) => each.startsWith('| 7 page tasks')) + 1]!, /getFilteredRowModel\(\)\.rows\.length.*\| 19 \| 1 \| \*\*1\*\* \|/)
+  assert.match(line(text, '- **In the page tasks with all rows read:**'), /`page-flip` at 1,000,000 rows \(2\.00 and 2\.50\)/)
+  assert.match(text, /in only one of the passes[^#]*\*\*In the page tasks with all rows read:\*\* `page-open` at 1,000,000 rows \(0\.50 and 1\.50\)/)
+  const section = text.split('\n## ').find((each) => each.startsWith('Page tasks with all rows read'))!
+  assert.equal(section.match(/^\| `page-/gm)!.length, withRows.reduce((sum, { sizes }) => sum + sizes.length, 0))
+  assert.match(line(section, '| `page-flip` (saved work) | 1,000,000 rows'), /\| 0\.50 \| 0\.40 \|.*\| \*\*TanStack\*\* \| 2\.00 and 2\.00 \|$/)
+  assert.doesNotMatch(text, /For the page tasks it was not measured|all rows read\.$/m)
 })
 
 test('the page also gives growing-log at its smallest size', () => {

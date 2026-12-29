@@ -20,8 +20,8 @@ const newest = getVersions()[2]
 
 /** Puts our variants next to the scenarios, in the page only, so that TanStack's own runner and tests do not see them. */
 const variants = `import { scenarios } from './scenarios/index.ts'
-import { withLists, withoutSaved } from './variants.ts'
-scenarios.push(...withLists, ...withoutSaved)`
+import { withLists, withoutSaved, withRows } from './variants.ts'
+scenarios.push(...withLists, ...withRows, ...withoutSaved)`
 
 /** What each page runs. The page gets the contender's own exports as `lib`, because some scenarios take a function from there. */
 export const pages = {

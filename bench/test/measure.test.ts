@@ -41,14 +41,14 @@ const measure = (t: TestContext, BREAKS = '') => run(t, 'measure.ts', steps, (ou
 
 test('measure takes every step in order and then writes the page', (t) => {
   const { status, read } = measure(t)
-  assert.equal(read('log').trim(), 'gate-1.json pages.json scenarios.json lists.json fresh.json cold-start.json kept-table.json gate-2.json size.json')
+  assert.equal(read('log').trim(), 'gate-1.json pages.json rows.json scenarios.json lists.json fresh.json cold-start.json kept-table.json gate-2.json size.json')
   assert.equal(read('README.md'), 'the page')
   assert.equal(status, 0)
 })
 
 for (const how of ['status', 'signal']) test(`measure stops at a step that ends with a ${how}, and writes no page`, (t) => {
   const { status, said, read } = measure(t, `lists.json ${how}`)
-  assert.equal(read('log').trim(), 'gate-1.json pages.json scenarios.json lists.json')
+  assert.equal(read('log').trim(), 'gate-1.json pages.json rows.json scenarios.json lists.json')
   assert.equal(read('README.md'), '')
   assert.equal(status, 1)
   assert.match(said, how === 'signal' ? /Stopped at lists.*SIGKILL/ : /Stopped at lists.*status 3/)
@@ -75,7 +75,7 @@ const runner = {
   'browser.ts': browser,
   'scenarios/index.ts': `export const scenarios = [{ id: 'a', title: '', unit: 'rows', sizes: [1, 2] }]`,
   'step1.ts': `export const step1 = ['a']`,
-  'variants.ts': 'export const withLists = [], withoutSaved = []',
+  'variants.ts': 'export const withLists = [], withRows = [], withoutSaved = []',
 }
 
 test('a file of run-hemotable says that it is finished only when it is', (t) => {
