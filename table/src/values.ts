@@ -55,13 +55,18 @@ export class ColumnValues {
   next(row: number): unknown {
     if (row !== this.#done || !this.#read) return this.read(row)
     const keyed = this.#keyed, isKept = row < this.#keptTo && this.#kept.has(row)
-    const value = isKept ? this.#kept.get(row) : keyed ? keyed.records[row][keyed.key] : this.#read(row)
+    return this.#note(row, isKept ? this.#kept.get(row) : keyed ? keyed.records[row][keyed.key] : this.#read(row))
+  }
+
+  /** Adds the value of the row at `#done`, and returns it. */
+  #note(row: number, value: unknown): unknown {
+    // To read that row, its accessor may have had the table read the whole column.
+    if (row < this.#done) return this.read(row)
     const kind = kindOf(value)
     this.#kinds |= kind
     if (kind & countable) (this.#numbers ??= new Float64Array(this.#rows))[row] = +(value as number | boolean | Date)
     if (kind === Kind.undefined) (this.#missing ??= new Uint8Array(this.#rows))[row] = 1
     if (this.#list || kind !== Kind.number) (this.#list ??= this.#listed(row))[row] = value
-    // Only now, because an accessor may read other rows of its own column.
     this.#done = row + 1
     return value
   }
@@ -90,27 +95,27 @@ export class ColumnValues {
     // Rows that nobody can read now count as undefined, but only until there is a reader again.
     if (this.#done < this.#rows && !this.#read) return new ColumnValues(this.#rows, (row) => this.read(row)).#whole()
     while (this.#done < this.#rows) {
-      if (this.#keyed && !this.#list && this.#done >= this.#keptTo) this.#skipNumbers(this.#keyed)
-      if (this.#done < this.#rows) this.next(this.#done)
+      if (this.#keyed && !this.#list && this.#done >= this.#keptTo) this.#readNumbers(this.#keyed)
+      else this.next(this.#done)
     }
     this.#kept.clear()
     return this
   }
 
-  /** Reads on up to the first value that is not a number. Does what `next` does, but a column of numbers takes half the time. */
-  #skipNumbers({ records, key }: Keyed): void {
+  /** Reads on until a value is not a number. Does what `next` does, but a column of numbers takes half the time. */
+  #readNumbers({ records, key }: Keyed): void {
     const numbers = (this.#numbers ??= new Float64Array(this.#rows))
-    let row = this.#done
+    let row = this.#done, value: unknown
     try {
-      for (; row < numbers.length; row++) {
-        const value = records[row][key]
-        if (typeof value !== 'number') break
-        numbers[row] = value
-      }
+      while (row < numbers.length && typeof (value = records[row][key]) === 'number') numbers[row++] = value
     } finally {
-      if (row > this.#done) this.#kinds |= Kind.number
-      this.#done = row
+      if (row > this.#done) {
+        this.#kinds |= Kind.number
+        this.#done = row
+      }
     }
+    // Reading it again would run a getter twice.
+    if (row < numbers.length) this.#note(row, value)
   }
 
   /** A new list that starts with the numbers of the rows so far. */

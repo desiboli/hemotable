@@ -33,7 +33,7 @@ const kinds = {
   script: (r: Random) => (r.chance(0.7) ? Array.from({ length: r.int(8) }, () => r.pick([...letters])).join('') : r.pick(odd.script)),
   half: (r: Random) => r.pick(odd.halves),
   boolean: (r: Random) => r.chance(0.5),
-  date: (r: Random) => new Date(r.chance(0.1) ? NaN : r.int(50) * 1e9),
+  date: (r: Random) => new Date(r.chance(0.1) ? NaN : r.int(r.chance(0.3) ? 50 : 1e6) * 1e6),
   null: () => null,
   undefined: () => undefined,
   other: (r: Random) => r.pick([10n, 3n, [1], {}]),
@@ -66,10 +66,10 @@ export function randomCase(seed: number, features: { sorting: boolean; filtering
   const ids = ['a', 'b', 'c', 'd', 'e'].slice(0, r.chance(0.5) ? 5 : 1 + r.int(5))
   const columns: Array<any> = [], pools: Record<string, Array<unknown>> = {}
   for (const id of ids) {
-    const mix = [r.pick(main), ...extra.filter(() => r.chance(0.12))], size = 1 + r.int(r.chance(0.5) ? 12 : count + 12)
+    const mix = [r.pick(main), ...extra.filter(() => r.chance(0.12))], size = r.chance(0.5) ? 1 + r.int(12) : r.chance(0.5) ? 1 + r.int(count + 12) : count + 1
     pools[id] = Array.from({ length: size }, () => kinds[r.chance(0.7) ? mix[0]! : r.pick(mix)](r))
     columns.push({
-      accessorKey: id,
+      ...(r.chance(0.3) ? { id, accessorFn: (row: any) => row[id] } : { accessorKey: id }),
       ...(r.chance(0.6) && { sortFn: r.chance(0.3) ? r.pick(Object.keys(custom)) : r.chance(0.2) ? custom[r.pick(Object.keys(custom))] : r.chance(0.3) ? sortFns[r.pick(names)] : r.pick([...names, 'auto']) }),
       ...(r.chance(0.6) && { sortUndefined: r.pick([false, 1, -1, 'first', 'last'] as const) }),
       ...(r.chance(0.2) && { invertSorting: true }),
@@ -85,44 +85,69 @@ export function randomCase(seed: number, features: { sorting: boolean; filtering
       ...(r.chance(0.5) && { pagination: { pageIndex: r.int(4), pageSize: r.pick([1, 5, 50, Infinity]) } }),
     },
   }
-  for (const column of columns) settle({ ...options, data }, column)
+  columns.forEach((column, i) => settle({ ...options, data }, ids[i]!, column))
   return { data, options }
 }
 
 /**
- * Takes values out of a column until TanStack's sort function for it does not contradict itself. For some pairs `basic`
- * answers "smaller" both ways round, and `datetime` ties values that are not alike. The outcome is then up to the browser.
- * Both do so for `undefined`, which they only see when `sortUndefined` is false.
+ * Takes values out of a column until TanStack's sort function for it does not contradict itself, because the outcome is then
+ * up to the browser. These are left out:
+ * - `basic` answers "smaller" both ways round for `null` with 0, `true` with 1, two dates of the same time, text with most
+ *   numbers, and an invalid date with anything.
+ * - `datetime` ties text with every number that it is not a number for, although those numbers differ.
+ * - Both do one of the two for `undefined`, which they only see when `sortUndefined` is false.
  */
-function settle(options: any, { accessorKey: id, sortUndefined = 1 }: any): void {
+function settle(options: any, id: string, { sortUndefined = 1 }: any): void {
   const { data } = options
   for (;;) {
     // Which function `auto` means depends on the first values.
-    const sortFn = theirs(asTheirs(options)).getColumn(id).getSortFn(), placed: Array<{ value: unknown; place: number }> = [], fits = new Map<unknown, boolean>()
+    const sortFn = theirs(asTheirs(options)).getColumn(id).getSortFn()
     if (sortFn !== T.sortFn_basic && sortFn !== T.sortFn_datetime) return
-    const compare = (a: unknown, b: unknown) => Math.sign(sortFn({ getValue: () => a }, { getValue: () => b }, id))
-    const all = data.map((row: any) => row[id]).filter((value: unknown) => value !== undefined || sortUndefined === false)
-    if (['number', 'string'].some((type) => all.every((value: unknown) => typeof value === type))) return
-    for (const value of all) {
-      if (fits.has(value)) continue
-      // It must come after the values below some place and before those above it, seen from both sides.
-      let after = -Infinity, before = Infinity, tie: number | undefined, fit = value !== undefined && placed.length < 300
-      for (const other of placed) {
+    const all = new Set<unknown>(data.map((row: any) => row[id]).filter((value: unknown) => value !== undefined || sortUndefined === false))
+    if (['number', 'string'].some((type) => [...all].every((value) => typeof value === type))) return
+    const fits = agreeing(all, (a, b) => Math.sign(sortFn({ getValue: () => a }, { getValue: () => b }, id))), good = [...fits]
+    const wrong = data.filter((row: any) => all.has(row[id]) && !fits.has(row[id]))
+    if (!wrong.length) return
+    wrong.forEach((row: any, i: number) => { row[id] = good.length ? good[i % good.length] : null })
+  }
+}
+
+/** The values that can be put in one order, seen from both sides of each pair. */
+function agreeing(all: Set<unknown>, compare: (a: unknown, b: unknown) => number): Set<unknown> {
+  interface Placed { value: unknown; place: number }
+  // All text can be put in one order, and so can all that compares like a number, except for the equal ones under `basic`.
+  const kinds = { number: [] as Array<unknown>, text: [] as Array<unknown>, other: [] as Array<unknown> }, fits = new Set<unknown>()
+  for (const value of all) {
+    // Under `basic` an invalid date comes before 0 and 0 before it.
+    const likeNumber = ['number', 'boolean'].includes(typeof value) || value === null || (value instanceof Date && compare(value, 0) !== compare(0, value))
+    kinds[typeof value === 'string' ? 'text' : likeNumber ? 'number' : 'other'].push(value)
+  }
+  const placed: Array<Array<Placed>> = []
+  // The larger kind goes first, so that it stays.
+  for (const values of [...[kinds.number, kinds.text].sort((a, b) => b.length - a.length), ...kinds.other.map((value) => [value])]) {
+    const own: Array<Placed> = [], others = placed.flat()
+    placed.push(own)
+    for (const value of values) {
+      let at = 0
+      for (let end = own.length; at < end; ) { const mid = (at + end) >> 1; if (compare(own[mid]!.value, value) < 0) at = mid + 1; else end = mid }
+      // It must come after the values below some place and before those above it. Its neighbors stand for all of its own kind.
+      let after = -Infinity, before = Infinity, tie: number | undefined, fit = value !== undefined
+      for (const other of [own[at - 1], own[at], ...others]) {
+        if (!other) continue
         const sign = compare(value, other.value)
         if (compare(other.value, value) !== -sign) fit = false
         if (sign > 0) after = Math.max(after, other.place)
         else if (sign < 0) before = Math.min(before, other.place)
         else if ((tie ??= other.place) !== other.place) fit = false
+        if (!fit) break
       }
+      if (!fit || (tie === undefined ? after >= before : after >= tie || tie >= before)) continue
       const place = tie ?? (after === -Infinity ? (before === Infinity ? 0 : before - 1) : before === Infinity ? after + 1 : (after + before) / 2)
-      if (tie === undefined ? after >= before : after >= tie || tie >= before) fit = false
-      fits.set(value, fit)
-      if (fit) placed.push({ value, place })
+      own.splice(at, 0, { value, place })
+      fits.add(value)
     }
-    const wrong = data.filter((row: any) => fits.get(row[id]) === false)
-    if (!wrong.length) return
-    for (const row of wrong) row[id] = placed[0]?.value ?? null
   }
+  return fits
 }
 
 /** Null when both libraries agree, at first and after a few changes that reuse what was sorted. */

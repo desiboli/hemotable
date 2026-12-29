@@ -24,21 +24,28 @@ interface Order<TData> {
   places?: Uint32Array
 }
 
-/** What the ranks of a column were made with. Ranks count from 0 and are equal where rows tie. */
-interface Ranks { slot: number; by: ReadonlyArray<unknown> }
+/** The ranks of a column, which count from 0 and are equal where rows tie. `by` is what they were made with, once they are there. */
+interface Ranks { slot: number; by?: ReadonlyArray<unknown> }
+/** The text of a column. `fits` is false if the engine cannot hold it. */
+interface Text { slot: number; fits?: boolean }
 
-/** What the engine has of this table. */
+/**
+ * What the engine has of this table. Slots are taken before user code runs, because an accessor or a sort function may read
+ * this same table, which takes more of them.
+ */
 interface Copy<TData> {
   engine: EngineTable
   /** By column id. */
   ranks: Map<string, Ranks>
-  /** Slots by column id and case, or -1 for text that the engine cannot hold. */
-  texts: Map<string, number>
+  /** By column id and case. */
+  texts: Map<string, Text>
   /** The order that its rows are in. */
   order: Order<TData> | undefined
 }
 
 const unsorted: SortingState = []
+/** How often a read starts again because user code changed the table under it. */
+const TRIES = 10
 
 export class Pipeline<TData> {
   readonly #table: Table<TData>
@@ -46,6 +53,8 @@ export class Pipeline<TData> {
   #order: Order<TData> | undefined
   #page: { cut: PaginationState; order: Order<TData>; model: RowModel<TData> } | undefined
   #copy: Copy<TData> | undefined
+  /** Whether the last sort threw an error, and neither the data nor the columns are new since. */
+  failed = false
 
   constructor(table: Table<TData>) { this.#table = table }
 
@@ -59,47 +68,65 @@ export class Pipeline<TData> {
 
   count(stage: Stage): number { return (stage === 'core' ? undefined : this.#passing()?.length) ?? this.#rows.count }
 
+  /** Reads from the rows of the data. Starts again if user code sets new data meanwhile, so that one read never mixes the two. */
+  #read<T>(work: (source: DataRows<TData>) => T): T {
+    for (let tries = 0; tries < TRIES; tries++) {
+      const source = this.#rows, result = work(source)
+      if (source === this.#rows) return result
+    }
+    this.failed = true
+    throw new Error('Every read of the table set new data, so it never ends. Do not set data in an accessor or a sort function.')
+  }
+
   /** The rows at places `from` to `to`, cut to the places that exist. Only these are created. */
   rows(stage: Stage, from = 0, to = Infinity): Array<Row<TData>> {
-    const source = this.#rows, rows: Array<Row<TData>> = []
-    const start = Math.max(0, Math.trunc(from)), end = Math.min(Math.trunc(to), this.count(stage))
-    if (!(start < end)) return rows
-    const numbers = this.#numbers(stage, start, end)
-    for (let i = start; i < end; i++) rows.push(source.row(numbers ? numbers[i - start]! : i))
-    return rows
+    return this.#read((source) => {
+      const rows: Array<Row<TData>> = []
+      const start = Math.max(0, Math.trunc(from)), end = Math.min(Math.trunc(to), this.count(stage))
+      if (!(start < end)) return rows
+      const numbers = this.#numbers(stage, start, end)
+      if (source === this.#rows) for (let i = start; i < end; i++) rows.push(source.row(numbers ? numbers[i - start]! : i))
+      return rows
+    })
   }
 
   model(stage: Stage): RowModel<TData> {
-    const source = this.#rows
-    if (stage !== 'sorted') return source.model
-    const order = this.#sorted()
-    return order.sorts.length ? (order.model ??= rowModel(this.rows('sorted'), () => source.model)) : source.model
+    return this.#read((source) => {
+      if (stage !== 'sorted') return source.model
+      const order = this.#sorted()
+      return order.sorts.length ? (order.model ??= rowModel(this.rows('sorted'), () => source.model)) : source.model
+    })
   }
 
   /** The rows on one page of the last stage. */
   page(cut: PaginationState): RowModel<TData> {
-    if (!this.count('sorted')) return this.model('sorted')
-    const order = this.#sorted()
-    if (this.#page?.cut === cut && this.#page.order === order) return this.#page.model
-    const { pageIndex, pageSize } = cut, from = pageIndex ? pageIndex * pageSize : 0, source = this.#rows
-    const model = rowModel(this.rows('sorted', from, from + pageSize), () => source.model, true)
-    this.#page = { cut, order, model }
-    return model
+    return this.#read((source) => {
+      if (!this.count('sorted')) return this.model('sorted')
+      const order = this.#sorted()
+      if (this.#page?.cut === cut && this.#page.order === order) return this.#page.model
+      const { pageIndex, pageSize } = cut, from = pageIndex ? pageIndex * pageSize : 0
+      const model = rowModel(this.rows('sorted', from, from + pageSize), () => source.model, true)
+      this.#page = { cut, order, model }
+      return model
+    })
   }
 
   /** Where a row is in the last stage, or -1. */
   place(row: Row<TData>): number {
-    if (!this.#rows.has(row)) return -1
-    const order = this.#sorted(), numbers = order.places ? undefined : this.#numbers('sorted', 0, this.count('sorted'))
-    if (numbers) {
-      // From 1, so that a row that is not there has 0.
-      order.places = new Uint32Array(this.#rows.count)
-      for (let i = 0; i < numbers.length; i++) order.places[numbers[i]!] = i + 1
-    }
-    return order.places ? order.places[row.index]! - 1 : row.index
+    return this.#read((source) => {
+      if (!source.has(row)) return -1
+      const order = this.#sorted(), numbers = order.places ? undefined : this.#numbers('sorted', 0, this.count('sorted'))
+      if (numbers) {
+        // From 1, so that a row that is not there has 0.
+        order.places = new Uint32Array(source.count)
+        for (let i = 0; i < numbers.length; i++) order.places[numbers[i]!] = i + 1
+      }
+      return order.places ? order.places[row.index]! - 1 : row.index
+    })
   }
 
   changed(what: 'data' | 'columns'): void {
+    this.failed = false
     if (what === 'data') {
       this.release()
       this.#data = this.#order = this.#page = undefined
@@ -113,78 +140,95 @@ export class Pipeline<TData> {
     copy?.engine.drop()
   }
 
-  /** The numbers of the rows at these places, or undefined if they are the places themselves. */
+  /** The numbers of the rows at these places, or undefined if they are the places themselves. Wrong if user code set new data. */
   #numbers(stage: Stage, from: number, to: number): Uint32Array | undefined {
     if (stage === 'core') return undefined
-    const order = stage === 'sorted' ? this.#sorted() : undefined
+    const source = this.#rows, order = stage === 'sorted' ? this.#sorted() : undefined
     if (!order?.sorts.length) return this.#passing()?.subarray(from, to)
     const query = order.sorts.map(({ id, desc }) => `${id} ${desc ? 'descending' : 'ascending'}`).join(', ')
-    return attempt(`sort by ${query}`, () => this.#sort(order).window('sorted', from, to - from))
+    try {
+      // New data takes the engine table away, so the second try would sort the new rows for nothing.
+      const numbers = attempt(`sort by ${query}`, () => (source === this.#rows ? this.#sort(order).window('sorted', from, to - from) : new Uint32Array(0)))
+      this.failed = false
+      return numbers
+    } catch (error) {
+      this.failed = true
+      // The next read looks at the options again, because any of them may repair it.
+      this.#order = undefined
+      throw error
+    }
   }
 
   /** How the rows are to be sorted now. */
   #sorted(): Order<TData> {
     const { options, store } = this.#table, sorting = options.manualSorting ? unsorted : store.state.sorting, passing = this.#passing()
     if (this.#order?.sorting === sorting && this.#order.passing === passing) return this.#order
-    const sorts: Array<Sort<TData>> = []
+    const source = this.#rows, sorts: Array<Sort<TData>> = []
     if (this.count('filtered')) for (const { id, desc } of sorting) {
       const column = this.#table.getColumn(id)
       if (column?.getCanSort()) sorts.push({ id, desc, sortFn: column.getSortFn(), def: column.columnDef })
     }
-    return (this.#order = { sorting, passing, sorts, used: !sorts.length })
+    const order = { sorting, passing, sorts, used: !sorts.length }
+    // An accessor may have set new data while the sort functions were chosen.
+    if (source === this.#rows) this.#order = order
+    return order
   }
 
   /** Brings the engine's rows into this order, copying what it does not have. */
   #sort(order: Order<TData>): EngineTable {
     if (!this.#copy || this.#copy.engine.lost) this.#copy = { engine: new EngineTable(this.#rows.count), ranks: new Map(), texts: new Map(), order: undefined }
     const copy = this.#copy
-    if (copy.order !== order) {
-      copy.engine.sort(order.sorts.map((sort) => this.#key(copy, sort, order.passing)))
+    for (let tries = 0; copy.order !== order; tries++) {
+      if (tries === TRIES) throw new Error('A sort function keeps sorting its own table in another way, so it never ends.')
+      const ranked = order.sorts.map((sort) => { const ranks = this.#rank(copy, sort, order.passing); return { ranks, by: ranks.by } })
+      // While one column was ranked, user code may have had another one ranked in a different way.
+      if (!ranked.every(({ ranks, by }) => ranks.by === by)) continue
+      copy.engine.sort(order.sorts.map((sort, i) => sortKey(sort, ranked[i]!.ranks.slot)))
       copy.order = order
-      order.used = true
     }
+    order.used = true
     return copy.engine
   }
 
-  #key(copy: Copy<TData>, { id, desc, sortFn, def }: Sort<TData>, passing: Uint32Array | undefined): SortKey {
-    const { sortUndefined, invertSorting } = def, down = !desc === !!invertSorting
-    const missingFirst = sortUndefined === 'first' || sortUndefined === (down ? 1 : -1)
-    return { slot: this.#rank(copy, id, sortFn, !!sortUndefined, passing), desc: down, missingFirst }
-  }
-
-  /** Ranks a column, unless its ranks are still good. `apart` keeps the rows whose value is undefined out of the comparison. */
-  #rank(copy: Copy<TData>, id: string, sortFn: SortFn<TData>, apart: boolean, passing: Uint32Array | undefined): number {
+  /** Ranks a column, unless its ranks are still good. */
+  #rank(copy: Copy<TData>, { id, sortFn, def }: Sort<TData>, passing: Uint32Array | undefined): Ranks {
     const { engine, ranks } = copy, values = this.#rows.values(id)!, how = engineSort(sortFn)
+    // Whether the rows whose value is undefined stay out of the comparison.
+    const apart = !!def.sortUndefined
+    let own = ranks.get(id)
+    if (!own) ranks.set(id, (own = { slot: ranks.size }))
     // These functions take any value, so the text can be copied before anything asks what the column holds.
     if (how?.text === anything) this.#text(copy, id, values, how.fold)
     const missing = how && apart ? values.missing() : undefined
     // What a built-in function makes of a row does not depend on the other rows, so it ranks them all, whatever passes.
     const by = how ? [how, missing] : [sortFn, apart, passing, ...(isConstructed(sortFn) ? [sortFn.sort, sortFn.resolveDataValue] : [])]
-    const old = ranks.get(id), slot = old?.slot ?? ranks.size
-    if (old && old.by.length === by.length && by.every((part, i) => part === old.by[i])) return slot
+    if (own.by?.length === by.length && by.every((part, i) => part === own.by![i])) return own
 
     const kinds = how ? values.kinds() : 0
     let text = -1
-    if (how && !(kinds & ~how.numbers)) engine.rankNumbers(slot, values.numbers(), missing)
-    else if (how && !(kinds & ~how.text) && (text = this.#text(copy, id, values, how.fold)) >= 0) engine.rankText(slot, text, how.natural, missing)
+    if (how && !(kinds & ~how.numbers)) engine.rankNumbers(own.slot, values.numbers(), missing)
+    else if (how && !(kinds & ~how.text) && (text = this.#text(copy, id, values, how.fold)) >= 0) engine.rankText(own.slot, text, how.natural, missing)
     else {
       const { ranks, distinct } = compared(this.#rows, values, id, sortFn, apart, how ? undefined : passing)
-      engine.setRanks(slot, ranks, distinct)
+      engine.setRanks(own.slot, ranks, distinct)
     }
-    ranks.set(id, { slot, by })
-    return slot
+    own.by = by
+    return own
   }
 
-  /** The slot of a column's text, as the text functions see it. */
+  /** The slot of a column's text, as the text functions see it, or -1 if the engine cannot hold it. */
   #text({ engine, texts }: Copy<TData>, id: string, values: ColumnValues, fold: boolean): number {
     const key = `${+fold}${id}`
-    let slot = texts.get(key)
-    if (slot === undefined) {
-      slot = engine.setText(texts.size, (row) => toText(values.next(row)), fold) ? texts.size : -1
-      texts.set(key, slot)
-    }
-    return slot
+    let text = texts.get(key)
+    if (!text) texts.set(key, (text = { slot: texts.size }))
+    text.fits ??= engine.setText(text.slot, (row) => toText(values.next(row)), fold)
+    return text.fits ? text.slot : -1
   }
+}
+
+function sortKey({ desc, def: { sortUndefined, invertSorting } }: Sort<any>, slot: number): SortKey {
+  const down = !desc === !!invertSorting
+  return { slot, desc: down, missingFirst: sortUndefined === 'first' || sortUndefined === (down ? 1 : -1) }
 }
 
 /** Ranks made by calling the sort function, for what the engine cannot compare itself. */

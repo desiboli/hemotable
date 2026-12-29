@@ -90,3 +90,20 @@ test('a record that cannot be read by its key can be asked again', () => {
   records[1] = { v: 1 }
   expect([...values.numbers()]).toEqual([0, 1, 2])
 })
+test('an accessor that has the whole column read runs once for every other row', () => {
+  for (const first of [1, 'a']) {
+    const read: Array<number> = [], list = [first, 2, 3, 4]
+    const values: ColumnValues = new ColumnValues(4, (row) => { read.push(row); if (read.length === 2) values.kinds(); return list[row] })
+    expect(list.map((_, row) => values.next(row))).toEqual(list)
+    expect([values.kinds() & number, read]).toEqual([number, [0, 1, 1, 2, 3]])
+  }
+})
+test('a getter that is read by its key runs once per row', () => {
+  for (const list of [[1, 2, 'a', 3], [null, 1], [1, undefined, 2], [1, 2]]) {
+    const read: Array<number> = [], records = list.map((v, row) => ({ get v() { read.push(row); return v } }))
+    const values = new ColumnValues(list.length, (row) => records[row]!.v, { records, key: 'v' })
+    values.kinds()
+    expect(list.map((_, row) => values.read(row))).toEqual(list)
+    expect(read).toEqual(list.map((_, row) => row))
+  }
+})

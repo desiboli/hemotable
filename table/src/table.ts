@@ -32,7 +32,8 @@ export class TableInstance<TData> implements Table<TData> {
     checkOptions(options)
     this.options = options
     if (options.data !== old.data) this._pipeline.changed('data')
-    if (options.columns !== old.columns) {
+    // As in TanStack, new defaults alone make no new columns, unless they may repair a sort function that throws.
+    if (options.columns !== old.columns || (options.defaultColumn !== old.defaultColumn && this._pipeline.failed)) {
       this.#columns = undefined
       this._pipeline.changed('columns')
     }

@@ -72,13 +72,16 @@ test('a built-in function whose members were replaced is a custom one', () => {
     expect(ids(table)).toBe('0 2 1')
   } finally { sortFn_text.resolveDataValue = resolveDataValue }
 })
-test('text is copied again for a function that looks at case', () => {
+test('text is copied once for functions that ignore case, and once for those that do not', () => {
+  const copied = vi.spyOn(EngineTable.prototype, 'setText')
   const withSort = (sortFn: string) => ({ columns: [{ accessorKey: 'v', sortFn }] })
   const table = constructTable({ data: ['b', 'C', 'a'].map((v) => ({ v })), ...withSort('text'), initialState: { sorting: [{ id: 'v', desc: false }] } })
   expect(ids(table)).toBe('2 0 1')
-  change(table, withSort('textCaseSensitive'))
-  table.setSorting([{ id: 'v', desc: true }])
-  expect(ids(table)).toBe('0 2 1')
+  for (const [sortFn, desc, expected, copies] of [['textCaseSensitive', true, '0 2 1', 2], ['alphanumeric', false, '2 0 1', 2], ['alphanumericCaseSensitive', true, '0 2 1', 2]] as const) {
+    change(table, withSort(sortFn))
+    table.setSorting([{ id: 'v', desc }])
+    expect([ids(table), copied.mock.calls.length]).toEqual([expected, copies])
+  }
 })
 test('a sort function made with constructSortFn resolves each value once', () => {
   const resolveDataValue = vi.fn((value: number) => -value), sortFn = library.constructSortFn({ resolveDataValue, sort: (a: number, b: number) => a - b })
