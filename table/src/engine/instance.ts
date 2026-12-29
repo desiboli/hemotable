@@ -27,6 +27,8 @@ export const host = { server: typeof window === 'undefined' && !('WorkerGlobalSc
 
 /** Thrown when a table is used after its engine is gone. */
 export class LostTable extends Error {}
+/** Thrown by a call that crashed the engine, with what the engine threw as `cause`. */
+export class EngineCrash extends Error {}
 
 let module: WebAssembly.Module | undefined
 export let running: Engine | undefined
@@ -40,11 +42,32 @@ function compile() {
 }
 
 function start(): Engine {
-  if (typeof WebAssembly === 'undefined') throw new Error('hemotable needs WebAssembly, which this browser does not have.')
+  if (typeof WebAssembly === 'undefined') throw new Error('The table engine needs WebAssembly, which this browser does not have.')
   module ??= compile()
-  const exports = new WebAssembly.Instance(module).exports as unknown as EngineExports & { __wasm_call_ctors?(): void }
-  exports.__wasm_call_ctors?.()
-  return { x: exports, handle: exports.ht_open(), tables: new Set() }
+  const x = guarded(new WebAssembly.Instance(module).exports)
+  x.__wasm_call_ctors()
+  return { x, handle: x.ht_open(), tables: new Set() }
+}
+
+/**
+ * The exports, with every throw from inside turned into an EngineCrash. The engine has no imports, so it can only throw
+ * when it traps or runs out of stack. Either may leave it half-changed, so it is dropped, and later calls to it fail
+ * with that same crash. Cleaning up after a crash therefore cannot hide what caused it.
+ */
+function guarded(exports: WebAssembly.Exports) {
+  const x = { memory: exports.memory } as WebAssembly.Exports & EngineExports & { __wasm_call_ctors(): void }
+  let crash: EngineCrash | undefined
+  for (const [name, call] of Object.entries(exports)) {
+    if (typeof call !== 'function') continue
+    x[name] = (...args: Array<number | bigint>) => {
+      if (crash) throw crash
+      try { return call(...args) } catch (cause) {
+        if (running?.x === x) running = undefined
+        throw crash = new EngineCrash('The table engine crashed.', { cause })
+      }
+    }
+  }
+  return x
 }
 
 export const engine = (): Engine => (running ??= start())
@@ -55,20 +78,11 @@ export const memoryBytes = (): number => running?.x.memory.buffer.byteLength ?? 
 
 /** Runs `work`, and once more if the engine crashed. `work` must make its tables again when they are lost. */
 export function attempt<T>(query: string, work: () => T): T {
+  try { return work() } catch (error) { if (!isGone(error)) throw error }
   try { return work() } catch (error) {
-    // A crash in work that `work` itself called may have taken its tables along.
-    if (!crashed(error) && !(error instanceof LostTable)) throw error
-  }
-  try { return work() } catch (error) {
-    if (!crashed(error)) throw error
-    throw new Error(`The table engine crashed twice on: ${query}`, { cause: error })
+    if (!isGone(error)) throw error
+    throw new Error(`The table engine failed twice on: ${query}`, { cause: error })
   }
 }
-
-/** A trap leaves the engine half-changed, so nothing in it can be used again. */
-function crashed(error: unknown): boolean {
-  // Without an engine there may be no WebAssembly to ask.
-  if (!running || !(error instanceof WebAssembly.RuntimeError)) return false
-  stop()
-  return true
-}
+// A crash in work that `work` itself called may have taken its tables along, which shows as a LostTable.
+const isGone = (error: unknown) => error instanceof EngineCrash || error instanceof LostTable

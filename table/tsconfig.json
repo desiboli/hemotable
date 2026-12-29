@@ -3,6 +3,7 @@
     "target": "esnext",
     "module": "nodenext",
     "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "erasableSyntaxOnly": true,

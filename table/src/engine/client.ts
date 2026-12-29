@@ -24,6 +24,10 @@ function checked(call: string, result: number): number {
   return result
 }
 
+/**
+ * What each call sees: a new mark counts from the next `filter`. After new ranks or a `filter`, call `sort` before
+ * reading 'sorted'.
+ */
 export class EngineTable {
   readonly #rows: number
   readonly #table: number
@@ -74,19 +78,30 @@ export class EngineTable {
   setRanks(slot: number, ranks: Uint32Array, distinct: number): void { this.#call('ht_rank_set', slot, ranks, distinct) }
   /** Replaces a mark, or with `join` adds the rows that pass to it. */
   setMark(mark: number, pass: Uint8Array, join = false): void { this.#call('ht_mark_set', mark, pass, +join) }
-  findText(mark: number, text: number, needle: string, join = false): void { this.#call('ht_mark_find', mark, text, encoder.encode(needle), +join) }
+  /**
+   * Marks the rows whose text contains `needle`. If the text was folded, the needle must be lower-cased already. An empty
+   * needle is the caller's job, because the engine skips rows without text. Returns false, and leaves the mark as it was,
+   * if the needle has half of a surrogate pair.
+   */
+  findText(mark: number, text: number, needle: string, join = false): boolean {
+    if (!needle.isWellFormed()) return false
+    this.#call('ht_mark_find', mark, text, encoder.encode(needle), +join)
+    return true
+  }
   /** Keeps the rows that pass every mark, and returns how many there are. */
   filter(marks: ReadonlyArray<number>): number { return this.#call('ht_filter', Uint32Array.from(marks)) }
   sort(keys: ReadonlyArray<SortKey>): number {
     return this.#call('ht_sort', Uint32Array.from(keys, (k) => k.slot), Uint32Array.from(keys, (k) => +k.desc | (+k.missingFirst << 1)))
   }
 
+  /** The row numbers at places `from` to `from + count`, cut to the places that exist. */
   window(stage: 'filtered' | 'sorted', from: number, count: number): Uint32Array {
-    const { x, handle } = this.#engine(), room = Math.min(count, this.#rows - from)
-    if (room <= 0) return new Uint32Array(0)
+    const { x, handle } = this.#engine(), start = Math.max(0, from), room = Math.min(from + count, this.#rows) - start
+    // Also when `room` is NaN.
+    if (!(room > 0)) return new Uint32Array(0)
     const at = alloc(x, room * 4)
     try {
-      const got = checked('ht_window', x.ht_window(handle, this.#table, stage === 'sorted' ? 1 : 0, from, at, room))
+      const got = checked('ht_window', x.ht_window(handle, this.#table, stage === 'sorted' ? 1 : 0, start, at, room))
       return new Uint32Array(x.memory.buffer, at, got).slice()
     } finally { x.blood_free(at, room * 4) }
   }

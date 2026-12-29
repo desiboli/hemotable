@@ -1,10 +1,11 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { EngineTable } from '../src/engine/client.ts'
-import { attempt, memoryBytes, openTables, stop } from '../src/engine/instance.ts'
-import { crash } from './crash.ts'
+import { attempt, engine, memoryBytes, openTables, stop } from '../src/engine/instance.ts'
+import { crash, fill } from './crash.ts'
 
 const all = (t: EngineTable, n: number) => [...t.window('sorted', 0, n)]
 const up = (slot: number) => ({ slot, desc: false, missingFirst: false })
+const thrown = (work: () => unknown): any => { try { work() } catch (error) { return error } }
 
 beforeEach(stop)
 
@@ -35,6 +36,9 @@ test('a crash starts a fresh engine and repeats the work once', () => {
 })
 test('a second crash is thrown with the query', () => {
   expect(() => attempt('sort by name', crash)).toThrow('sort by name')
+  const crashed = thrown(() => attempt('sort by name', crash)).cause
+  expect(crashed.message).toBe('The table engine crashed.')
+  expect(crashed.cause).toBeInstanceOf(WebAssembly.RuntimeError)
 })
 test('an ordinary error passes through without a retry', () => {
   let runs = 0
@@ -53,8 +57,8 @@ test('5,000 openings leave memory flat, and closing the last table drops the eng
 })
 test('a browser without WebAssembly gets a clear error', () => {
   vi.stubGlobal('WebAssembly', undefined)
-  expect(() => new EngineTable(1)).toThrow('hemotable needs WebAssembly')
-  expect(() => attempt('q', () => new EngineTable(1))).toThrow('hemotable needs WebAssembly')
+  expect(() => new EngineTable(1)).toThrow('needs WebAssembly')
+  expect(() => attempt('q', () => new EngineTable(1))).toThrow('needs WebAssembly')
   vi.unstubAllGlobals()
 })
 
@@ -99,6 +103,10 @@ test('a window is cut to the rows that exist', () => {
   const t = new EngineTable(5)
   expect([...t.window('filtered', 3, 1e9)]).toEqual([3, 4])
   expect([...t.window('filtered', 9, 2)]).toEqual([])
+  expect([...t.window('filtered', -2, 5)]).toEqual([0, 1, 2])
+  expect([...t.window('filtered', -9, 5)]).toEqual([])
+  expect([...t.window('filtered', 0, NaN)]).toEqual([])
+  expect([...t.window('filtered', 1, Infinity)]).toEqual([1, 2, 3, 4])
   expect([...new EngineTable(0).window('sorted', 0, 10)]).toEqual([])
 })
 test('long columns that mix scripts give the answers of plain JavaScript', () => {
@@ -154,6 +162,21 @@ test('a call the engine refuses is thrown with its name and code', () => {
   expect(() => t.filter([5])).toThrow('ht_filter failed with -1')
   expect(() => t.setMark(65_536, new Uint8Array(2))).toThrow('ht_mark_set failed with -1')
 })
+test('a refused call gives back the memory it borrowed', () => {
+  const t = new EngineTable(2), refuse = () => { expect(() => t.rankNumbers(0, new Float64Array(100_000))).toThrow('failed with -2') }
+  refuse()
+  const before = memoryBytes()
+  for (let i = 0; i < 100; i++) refuse()
+  expect(memoryBytes()).toBe(before)
+})
+test('a search for half a character is refused and leaves the mark as it was', () => {
+  const t = new EngineTable(3)
+  t.setText(0, (i) => ['😀', '\uFFFD', 'x'][i]!, false)
+  expect(t.findText(0, 0, 'x')).toBe(true)
+  expect([t.findText(0, 0, '\uD83D'), t.findText(0, 0, '\uDE00')]).toEqual([false, false])
+  expect(t.filter([0])).toBe(1)
+  expect(t.findText(0, 0, '😀')).toBe(true)
+})
 test('running out of memory is thrown without a retry, and the engine lives on', () => {
   const t = new EngineTable(2 ** 32 - 1)
   for (const count of [2 ** 30 - 1, 2 ** 30, 2 ** 32 - 1]) {
@@ -162,4 +185,59 @@ test('running out of memory is thrown without a retry, and the engine lives on',
     expect([runs, t.lost]).toEqual([1, false])
   }
   expect([...t.window('filtered', 7, 2)]).toEqual([7, 8])
+})
+
+test('a crash halfway through a call drops the engine, also outside attempt', () => {
+  const t = new EngineTable(100_000), other = new EngineTable(1), { x } = engine()
+  fill(1_000_000)
+  const crashed = thrown(() => t.rankNumbers(0, new Float64Array(100_000)))
+  expect(crashed.message).toBe('The table engine crashed.')
+  expect(crashed.cause).toBeInstanceOf(WebAssembly.RuntimeError)
+  expect([t.lost, other.lost, memoryBytes()]).toEqual([true, true, 0])
+  // Cleaning up on the dead engine must not hide why it died.
+  expect(thrown(() => x.blood_free(0xfffffff0, 16))).toBe(crashed)
+  new EngineTable(1).rankNumbers(0, new Float64Array(1))
+})
+test('work that drops its table on the way out is still repeated after a crash', () => {
+  let runs = 0
+  expect(attempt('q', () => {
+    const t = new EngineTable(100_000)
+    try {
+      if (++runs === 1) fill(1_000_000)
+      t.rankNumbers(0, new Float64Array(100_000))
+      return t.sort([up(0)])
+    } finally { t.drop() }
+  })).toBe(100_000)
+  expect([runs, openTables()]).toEqual([2, 0])
+})
+test('running out of stack inside the engine is a crash too', () => {
+  const t = new EngineTable(3), values = new Float64Array(3)
+  // Calls the engine at every depth on the way back, so some call gets in and then runs out.
+  const dig = (): void => { try { dig() } catch { t.rankNumbers(0, values) } }
+  thrown(dig)
+  expect(t.lost).toBe(true)
+  new EngineTable(3).rankNumbers(0, values)
+})
+test('a crash in an engine that was already replaced leaves the new one alone', () => {
+  const { x, handle } = engine()
+  stop()
+  const t = new EngineTable(1)
+  expect(() => x.ht_rank_numbers(handle, 0, 0, 0, 8, 0, 0)).toThrow('crashed')
+  expect(t.lost).toBe(false)
+})
+test('a trap in WebAssembly of the user passes through, and the engine stays', () => {
+  // One exported function, f, whose body is `unreachable`.
+  const bytes = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 5, 1, 1, 102, 0, 0, 10, 5, 1, 3, 0, 0, 11)
+  const { f } = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports as { f(): string }
+  const t = new EngineTable(1)
+  let runs = 0
+  expect(thrown(() => attempt('q', () => { runs++; t.setText(0, () => f(), false) }))).toBeInstanceOf(WebAssembly.RuntimeError)
+  expect([runs, t.lost]).toEqual([1, false])
+})
+test('work that keeps using a lost table is thrown with the query', () => {
+  const t = new EngineTable(1)
+  t.drop()
+  const error = thrown(() => attempt('sort by name', () => t.sort([])))
+  expect(error.message).toContain('sort by name')
+  expect(error.cause.message).toBe('The engine of this table is gone.')
 })
