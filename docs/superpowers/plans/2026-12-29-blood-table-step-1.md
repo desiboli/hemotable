@@ -603,7 +603,7 @@ Run: `sh check.sh; echo $?`. Expected: `0`. Break one expected value in `sorting
 
 ### Faults left open
 
-Paths are under `table/src/`. TanStack has none of these faults.
+Paths are under `table/src/`, except in the last line. TanStack has none of these faults.
 
 - **`values.ts`, a getter runs twice.** A getter behind an `accessorKey` that has its own column of numbers read halfway through runs twice for most rows. The order is right.
 - **`pipeline.ts`, one read fails.** If the engine crashes and user code sets new data while the work is repeated, that read ends in "failed twice". The next one works.
@@ -613,6 +613,12 @@ Paths are under `table/src/`. TanStack has none of these faults.
 - **`features/filtering.ts`, a filter does not run again** if it is a custom global one that writes on the row itself instead of calling `addMeta`, and its columns change places.
 - **`pipeline.ts`, an order keeps its sorted model after `dispose()`** if one of its columns went away during its first sort.
 - **`rows.ts`, rows inside Vue's deep `reactive()`.** `row.getDisplayIndex()`, `row.table.store.state` and a column's setters such as `toggleSorting()` throw there, because `Pipeline` and `Store` have private fields. Reading values and cells works. A shallow proxy is no problem.
+- **`rows.ts`, a custom sort or filter function keeps the old rows** if it reads `row.getUniqueValues(id)` of a column that has its own `getUniqueValues`, was read that way, and then loses its accessor but keeps its id. The cause is `reach()`, which takes such a column for a current one. The re-review tried this in its first line, with all tests and 588,000 comparisons clean: `(columns ?? this.table.getAllFlatColumns().filter(({ accessorFn }) => accessorFn)).map(({ id }) => id)`.
+- **`state.ts`, `const { subscribe } = table.store` throws when it is called,** because it loses `this`.
+- **`filterFns.ts`, `between` and `betweenInclusive` throw "not iterable"** if the caller's own `resolveFilterValue` returns a number or an object that is not a list. TanStack keeps every row (`isWithin`).
+- **`pipeline.ts`, other rows for negative pages.** With a `pageIndex` of -2 or less, or a negative `pageSize`, TanStack counts from the end of the rows, as `slice` does. We show none.
+- **`engine/client.ts`, 2 GB or more of text in the engine fails** with "out of memory". Rows that share one long string each count.
+- **`bench/src/`, a version that is `unknown`.** Without Git, a single step that is run by hand writes that into its file. Only `measure.ts` refuses. This one is about our benchmarks, not the table.
 
 ### For step 2
 
