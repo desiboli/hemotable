@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EngineTable } from '../src/engine/client.ts'
 import { memoryBytes, openTables, stop } from '../src/engine/instance.ts'
-import { columns, ids, numbered, people } from './helpers.ts'
+import { columns, ids, numbered, people, values } from './helpers.ts'
 import { constructTable, library } from './table.ts'
 
 /** Counts the calls that rank a column. */
@@ -155,4 +155,60 @@ test('what the engine ranks is ranked once for every filter, and the rest once f
   expect([read(2, 3), read(4, 5)]).toEqual([['2 3', 2], ['5 4', 3]])
   table.setSorting([{ id: 'v', desc: true }])
   expect([ids(table), count()]).toEqual(['4 5', 3])
+})
+
+const up = (id = 'v') => [{ id, desc: false }], byValue = (id: string, sign = 1) => (a: any, b: any) => sign * ((a.getValue(id) ?? 0) - (b.getValue(id) ?? 0))
+const v = (column: object) => [{ accessorKey: 'v', sortFn: 'basic', ...column }]
+test.each<[string, Array<unknown>, Array<object>, Array<object>, string, string]>([
+  ['a column that arrives', [3, 1, 2], [], v({}), '0 1 2', '1 2 0'],
+  ['a column that loses its accessor', [3, 1, 2], v({}), [{ id: 'v' }], '1 2 0', '0 1 2'],
+  ['another built-in function', [0, 5, 10], v({ sortFn: 'text' }), v({ sortFn: 'alphanumeric' }), '0 2 1', '0 1 2'],
+  ['another custom function', [3, 1, 2], v({ sortFn: byValue('v') }), v({ sortFn: byValue('v', -1) }), '1 2 0', '0 2 1'],
+  ['invertSorting', [3, 1, 2], v({}), v({ invertSorting: true }), '1 2 0', '0 2 1'],
+  ['another place for undefined', [3, undefined, 2], v({ sortUndefined: 'last' }), v({ sortUndefined: 'first' }), '2 0 1', '1 2 0'],
+])('%s makes another order once equal settings are given anew, and not before', (_, list, before, after, first, then) => {
+  const k = { accessorKey: 'k', filterFn: 'includesString' }, sorting = up(), filter = () => [{ id: 'k', value: 'x' }]
+  for (const given of [() => ({ sorting: up() }), () => ({ sorting, columnFilters: filter() }), () => ({ sorting: up(), columnFilters: filter() })]) {
+    const table = constructTable({ data: list.map((v) => ({ v, k: 'x' })), columns: [...before, k], state: given() })
+    expect(ids(table)).toBe(first)
+    change(table, { columns: [...after, k] })
+    expect(ids(table)).toBe(first)
+    change(table, { state: given() })
+    expect(ids(table)).toBe(then)
+  }
+})
+test('a new custom sort function runs again once the settings are given anew, because it may read what changed outside', () => {
+  let sign = 1
+  const render = () => ({ columns: v({ sortFn: (a: any, b: any) => byValue('v', sign)(a, b) }), state: { sorting: up() } }), table = constructTable({ data: values(3, 1, 2), ...render() })
+  expect(ids(table)).toBe('1 2 0')
+  sign = -1
+  expect(ids(table)).toBe('1 2 0')
+  change(table, render())
+  expect(ids(table)).toBe('0 2 1')
+})
+test('sorting that its owner changes in place counts once it is a new list', () => {
+  const sorting = up(), table = constructTable({ data: values(3, 1, 2), columns: v({}), state: { sorting } })
+  expect(ids(table)).toBe('1 2 0')
+  sorting[0]!.desc = true
+  change(table, { state: { sorting } })
+  expect(ids(table)).toBe('1 2 0')
+  change(table, { state: { sorting: [...sorting] } })
+  expect(ids(table)).toBe('0 2 1')
+})
+test('a custom sort function runs again when a column that it reads gets an accessor', () => {
+  const a = { accessorKey: 'a', sortFn: byValue('b') }, data = [3, 1, 2].map((b) => ({ a: 1, b })), without = { columns: [a, { id: 'b' }] }, withB = { columns: [a, { accessorKey: 'b' }] }
+  const own = constructTable({ data, ...without, initialState: { sorting: up('a') } }), given = constructTable({ data, ...without, state: { sorting: up('a') } })
+  expect([ids(own), ids(given)]).toEqual(['0 1 2', '0 1 2'])
+  change(own, withB); own.setSorting([{ id: 'a', desc: true }]); change(given, { ...withB, state: { sorting: up('a') } })
+  expect([ids(own), ids(given)]).toEqual(['0 2 1', '1 2 0'])
+})
+test('an order that was made while its column went away is made again once the settings are given anew', () => {
+  let done = false
+  const render = () => ({ columns: [{ id: 'v', sortFn: 'basic', accessorFn }], state: { sorting: up() } })
+  const accessorFn = (row: any) => { if (row.v === 1 && !done) { done = true; change(table, { columns: [] }); table.getCoreRowModel().rows[3].getValue('v') } return row.v }
+  const table = constructTable({ data: values(3, 1, 0, 2), ...render() })
+  table.getRowModel()
+  expect(done).toBe(true)
+  change(table, render())
+  expect(ids(table)).toBe('2 1 3 0')
 })

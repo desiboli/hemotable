@@ -457,6 +457,21 @@ test.each<[string, object, object]>([
   table.setGlobalFilter('3')
   expect(ids(table)).toBe('2')
 })
+test('a filter that ran while a column went away runs again with the next filters', () => {
+  const a = (filterFn: unknown, accessorFn = (row: any) => row.a) => ({ id: 'a', filterFn, accessorFn, enableGlobalFilter: true }), b = { accessorKey: 'b', enableGlobalFilter: false }
+  const own = [{ columnFilters: [{ id: 'a', value: '1' }], globalFilter: '' }, { columnFilters: [], globalFilter: '1' }]
+  for (const settings of own) for (const [filterFn, isAccessor] of [['includesString', true], ['equalsString', true], [(row: any) => row.getValue('b') > 0, false], [(row: any) => row.getValue('a') === 1, true]] as Array<[unknown, boolean]>) {
+    let done = false
+    const lose = (row: any) => { if (row.index === 1 && !done) { done = true; change(table, { columns: isAccessor ? [b] : [columns[0]] }) } }
+    const custom = typeof filterFn === 'function' && !isAccessor ? (row: any) => { lose(row); return (filterFn as any)(row) } : filterFn
+    const columns = [isAccessor ? a(custom, (row) => { lose(row); return row.a }) : a(custom), b], state = () => structuredClone(settings)
+    const table = constructTable({ data: [0, 1, 2].map((index) => ({ index, a: 1, b: 1 })), columns, globalFilterFn: custom, state: state() })
+    table.getRowModel()
+    expect(done).toBe(true)
+    change(table, { columns, state: state() })
+    expect(ids(table)).toBe('0 1 2')
+  }
+})
 test.each<[string, any, boolean]>([
   ['a built-in function', 'basic', false], ['a custom function', (a: any, b: any) => (a.getValue('b') ?? 0) - (b.getValue('b') ?? 0), false],
   ['a built-in function', 'basic', true], ['a custom function', (a: any, b: any) => (a.getValue('b') ?? 0) - (b.getValue('b') ?? 0), true],

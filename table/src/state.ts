@@ -59,6 +59,9 @@ export function cloneState<T>(value: T): T {
 const isShown = (value: object, key: PropertyKey): boolean => Object.prototype.propertyIsEnumerable.call(value, key)
 const keysOf = (value: object): Array<PropertyKey> => Reflect.ownKeys(value).filter((key) => isShown(value, key))
 
+/** Whether two lists hold the same items. */
+export const sameItems = (a: ReadonlyArray<unknown>, b: ReadonlyArray<unknown>): boolean => a.length === b.length && a.every((item, i) => Object.is(item, b[i]))
+
 /** Compares settings by what they hold, as deep as TanStack does. What is deeper, and a date unless `byTime`, must be the same object. */
 function same(a: unknown, b: unknown, depth = 3, byTime = false): boolean {
   if (Object.is(a, b)) return true
@@ -87,7 +90,10 @@ export class Store implements TableStore {
 
   /** Stays the same object while the settings hold the same, so that a view that gives new ones with each render comes to rest. */
   get state(): TableState { return this.#state }
-  /** The settings that were given last. Filters need these, because they may compare the objects in a value with `===`. */
+  /**
+   * The settings that were given last. Filters need these, because they may compare the objects in a value with `===`. A new
+   * list also says that somebody gave it anew, whatever it holds.
+   */
   get given(): TableState { return this.#given }
 
   subscribe(fn: (state: TableState) => void): { unsubscribe(): void } {
@@ -106,22 +112,23 @@ export class Store implements TableStore {
   /** What `change` returns is new unless it is the same object. */
   set<K extends keyof TableState>(key: K, change: (old: TableState[K]) => TableState[K]): void {
     this.#own = { ...this.#own, [key]: change(this.#own[key]) }
-    this.#refresh(key)
+    this.#refresh([key])
   }
 
+  /** As in TanStack, listeners also hear of equal settings, because their objects are new and filters may compare those. */
   reset(): void {
     this.#own = cloneState(this.#initial)
-    this.#refresh()
+    this.#refresh(Object.keys(this.#own))
   }
 
-  /** `set` is the setting that the table was told to change. */
-  #refresh(set?: keyof TableState): void {
+  /** `set` are the settings that the table was told to change. */
+  #refresh(set: ReadonlyArray<string> = []): void {
     const old = this.#state as unknown as Plain, before = this.#given as unknown as Plain, next: Plain = { ...this.#own, ...this.#controlled }
     this.#given = { ...next } as unknown as TableState
     let changed = false
     for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
       // A view may give all settings anew with each render, so lists and dates inside a filter value count by what they hold.
-      if (key === set ? Object.is(before[key], next[key]) : same(old[key], next[key], 5, true)) next[key] = old[key]
+      if (set.includes(key) ? Object.is(before[key], next[key]) : same(old[key], next[key], 5, true)) next[key] = old[key]
       else changed = true
     }
     if (!changed) return

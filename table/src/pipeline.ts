@@ -4,8 +4,9 @@ import { bytes, EngineCopy, type Sort, TRIES } from './engineCopy.ts'
 import { ask, Filter, type FilterColumn, findNumbers, look } from './features/filtering.ts'
 import { boundsOf, isBuiltIn, isInNumbers, searchFold } from './filterFns.ts'
 import { DataRows, Pass, rowModel } from './rows.ts'
+import { sameItems } from './state.ts'
 import type { TableInstance } from './table.ts'
-import type { Column, PaginationState, Row, RowModel, SortingState, TableState } from './types.ts'
+import type { Column, PaginationState, Row, RowModel, SortFnDef, SortingState, TableState } from './types.ts'
 import { Kind } from './values.ts'
 
 /** Rows go through these in this order. */
@@ -24,7 +25,11 @@ interface Passing<TData> {
 
 /** How the rows are sorted. As in TanStack, only new settings or rows make another one, and new column definitions do not. */
 interface Order<TData> {
-  sorting: SortingState
+  /** What was last given to sort by, as in `store.given`, and the filters that were given then. */
+  given: SortingState
+  filters: TableState | undefined
+  /** All that decided it. Settings that are given anew but decide the same keep it. */
+  by: ReadonlyArray<unknown>
   /** What the filters made, or undefined if none is set. Another one makes another order, also with the same rows. */
   filtered: Passing<TData> | undefined
   passing: Uint32Array | undefined
@@ -39,7 +44,7 @@ interface Order<TData> {
 }
 
 /** What decides the rows of a stage. */
-type Stand<TData> = Pick<Order<TData>, 'sorts' | 'passing' | 'model'> & { used?: boolean }
+type Stand<TData> = Pick<Order<TData>, 'sorts' | 'passing' | 'model'> & Partial<Pick<Order<TData>, 'used' | 'by'>>
 
 const unsorted: SortingState = []
 const hasSearch = ({ globalFilter }: TableState): boolean => globalFilter !== undefined && globalFilter !== null && globalFilter !== ''
@@ -184,21 +189,28 @@ export class Pipeline<TData> {
   #numbers(source: DataRows<TData>, stand: Stand<TData>, from: number, to: number): Uint32Array | undefined {
     if (!stand.sorts.length) return stand.passing?.subarray(from, to)
     const query = stand.sorts.map(({ id, desc }) => `${id} ${desc ? 'descending' : 'ascending'}`).join(', ')
+    const columns = this.#table.getAllColumns()
     // New data takes the engine table away, so the second try would sort the new rows for nothing.
     const numbers = attempt(`sort by ${query}`, () => (source === this.#rows ? this.#copied(source).sorted(stand, from, to - from) : new Uint32Array(0)))
     stand.used = true
+    // Some rows may have been compared without a column that user code took away meanwhile.
+    if (columns !== this.#table.getAllColumns()) stand.by = []
     return numbers
   }
 
   /** What the filters let pass, or undefined if none is set. */
   #passing(): Passing<TData> | undefined {
-    const { options, store: { state, given } } = this.#table, old = this.#passed
+    const table = this.#table, { options, store: { state, given } } = table, old = this.#passed
     if (options.manualFiltering) return undefined
     let passed = old
     if (!old || !sameFilters(old.given, given)) {
-      const source = this.#rows, filters = source.length ? this.#filters(source, given) : []
+      const source = this.#rows, columns = table.getAllColumns(), filters = source.length ? this.#filters(source, given) : []
       if (old && sameFilters(old.state, state) && filters.length === old.filters.length && filters.every((filter, i) => filter.isLike(old.filters[i]!))) old.given = given
-      else passed = { state, given, ...this.#filter(source, filters.map((filter) => old?.filters.find((other) => !other.isLoose && other.isLike(filter)) ?? filter)) }
+      else {
+        passed = { state, given, ...this.#filter(source, filters.map((filter) => old?.filters.find((other) => !other.isLoose && other.isLike(filter)) ?? filter)) }
+        // Some rows may have been asked about without a column that user code took away meanwhile.
+        if (columns !== table.getAllColumns()) for (const filter of filters) filter.forget()
+      }
       // User code may have set new data, or had these rows filtered in another way.
       if (source === this.#rows) {
         this.#passed = passed
@@ -210,14 +222,14 @@ export class Pipeline<TData> {
 
   /** The filters that count with these settings. */
   #filters(source: DataRows<TData>, settings: TableState): Array<Filter<TData>> {
-    const filters: Array<Filter<TData>> = [], table = this.#table, all = table.getAllFlatColumns()
+    const filters: Array<Filter<TData>> = [], table = this.#table
     for (const { id, value } of settings.columnFilters) {
       const column = table.getColumn(id), fn = column?.getFilterFn()
-      if (fn) filters.push(new Filter(source, all, id, false, fn, value, [column!]))
+      if (fn) filters.push(new Filter(source, id, false, fn, value, [column!]))
     }
     if (!hasSearch(settings)) return filters
     const fn = table.getGlobalFilterFn(), columns = fn ? table.getAllLeafColumns().filter((column) => column.getCanGlobalFilter()) : []
-    if (fn && columns.length) filters.push(new Filter(source, all, '', true, fn, settings.globalFilter, columns))
+    if (fn && columns.length) filters.push(new Filter(source, '', true, fn, settings.globalFilter, columns))
     return filters
   }
 
@@ -302,15 +314,16 @@ export class Pipeline<TData> {
 
   /** How the rows are to be sorted now. */
   #sorted(): Order<TData> {
-    const source = this.#rows, filtered = this.#passing(), passing = filtered?.rows, { options, store } = this.#table, sorting = options.manualSorting ? unsorted : store.state.sorting
-    const old = this.#order
-    if (old?.sorting === sorting && old.filtered === filtered && (old.used || old.columns === this.#table.getAllColumns())) return old
-    const columns = this.#table.getAllColumns(), sorts: Array<Sort<TData>> = []
+    const source = this.#rows, filtered = this.#passing(), filters = filtered?.given, passing = filtered?.rows, table = this.#table, { options, store: { state, given } } = table
+    const sorting = options.manualSorting ? unsorted : given.sorting, columns = table.getAllColumns(), old = this.#order
+    if (old?.given === sorting && old.filtered === filtered && old.filters === filters && (old.used || old.columns === columns)) return old
+    const sorts: Array<Sort<TData>> = []
     if ((passing ?? source).length) for (const { id, desc } of sorting) {
-      const column = this.#table.getColumn(id)
+      const column = table.getColumn(id)
       if (column?.getCanSort()) sorts.push({ id, desc, sortFn: column.getSortFn(), def: column.columnDef })
     }
-    const order = { sorting, filtered, passing, columns, sorts, used: !sorts.length }
+    const by = [options.manualSorting || state.sorting, filtered, ...source.reach(), ...sorts.flatMap(({ id, desc, sortFn, def }) => [id, desc, sortFn, (sortFn as Partial<SortFnDef<TData>>).sort, sortFn.resolveDataValue, def.sortUndefined, def.invertSorting])]
+    const now = { given: sorting, filters, columns }, order = old && sameItems(old.by, by) ? Object.assign(old, now) : { ...now, by, filtered, passing, sorts, used: !sorts.length }
     // A filter function may have set new data, or an accessor while the sort functions were chosen.
     if (source === this.#rows) this.#order = order
     return order

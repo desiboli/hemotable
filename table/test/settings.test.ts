@@ -20,10 +20,10 @@ test('subscribers hear about controlled values too', () => {
   table.setOptions((old: any) => ({ ...old, state: { pagination: page(2) } }))
   expect(seen).toEqual([2])
 })
-// Not TanStack's answer: it notifies for `reset` and for controlled values whenever the object is a new one.
+// Not TanStack's answer: it notifies for controlled values whenever the object is a new one.
 test('a value equal to the current one notifies nobody', () => {
   const table = paged(), before = table.store.state, seen = heard(table)
-  table.setPagination(page(1)); table.setPageIndex(1); table.reset()
+  table.setPagination(page(1)); table.setPageIndex(1)
   table.setOptions((old: any) => ({ ...old, state: { pagination: page(1) } }))
   expect(seen).toEqual([])
   expect(table.store.state).toBe(before)
@@ -97,6 +97,22 @@ test('reset returns to initialState, and the caller may reuse the objects it pas
   table.setPagination(page(3, 5)); table.reset()
   expect(table.store.state.pagination).toEqual(page(1))
   expect(table.initialState.pagination).toEqual(page(1))
+})
+test('reset tells everyone once, also when nothing is different, because filters may compare its new objects', () => {
+  const tag = { n: 1 }, initialState = { columnFilters: [{ id: 'v', value: tag }], sorting: [] }, options = { data: [{ v: tag }], columns: [{ accessorKey: 'v', filterFn: 'equals' }] }
+  const table = constructTable({ ...options, initialState }), { state } = table.store, seen = vi.fn()
+  table.setColumnFilters([]); table.setColumnFilters(initialState.columnFilters)
+  expect(ids(table)).toBe('0')
+  table.store.subscribe(() => { seen(ids(table)) })
+  table.reset()
+  expect(seen.mock.calls).toEqual([['']])
+  expect(table.store.state).toEqual(state)
+  table.reset()
+  expect(seen).toHaveBeenCalledTimes(2)
+  // What the caller owns stays, so there is nothing to tell.
+  const owned = constructTable({ ...options, initialState, state: { columnFilters: initialState.columnFilters, sorting: [] } }), before = owned.store.state
+  owned.store.subscribe(seen); owned.reset()
+  expect([owned.store.state === before, seen.mock.calls.length, ids(owned)]).toEqual([true, 2, '0'])
 })
 test('a partly given page gets the defaults for the rest', () => {
   expect(paged({ initialState: { pagination: { pageSize: 20 } } }).store.state.pagination).toEqual(page(0, 20))

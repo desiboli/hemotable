@@ -3,6 +3,7 @@ import { EngineTable, type SortKey } from './engine/client.ts'
 import type { Filter } from './features/filtering.ts'
 import type { DataRows } from './rows.ts'
 import { anything, engineSort, isConstructed } from './sortFns.ts'
+import { sameItems } from './state.ts'
 import type { ColumnDef, SortFn } from './types.ts'
 import { ColumnValues } from './values.ts'
 
@@ -97,7 +98,7 @@ export class EngineCopy<TData> {
   /** Ranks a column, unless its ranks are still good. */
   #rank({ id, sortFn, def }: Sort<TData>, passing: Uint32Array | undefined): Ranks {
     // User code may have taken the column away before anything read it.
-    const values = this.#source.values(id) ?? new ColumnValues(this.#source.length), { reach } = values, how = engineSort(sortFn)
+    const values = this.#source.values(id) ?? new ColumnValues(this.#source.length), reach = this.#source.reach(), how = engineSort(sortFn)
     // Whether the rows whose value is undefined stay out of the comparison.
     const apart = !!def.sortUndefined
     let own = this.#ranks.get(id)
@@ -108,8 +109,8 @@ export class EngineCopy<TData> {
     const isNumbers = canRank && !(kinds & ~how.numbers), text = canRank && !isNumbers && !(kinds & ~how.text) ? this.#text(id, values, how.fold, false) : -1
     // The engine ranks all rows, whatever passes, because a value's rank does not depend on the others. A sort function may
     // contradict itself, as some built-in ones do on mixed values, and then the rows that do not pass would change the order.
-    const by = isNumbers || text >= 0 ? [how, missing] : [sortFn, apart, passing, reach, ...(isConstructed(sortFn) ? [sortFn.sort, sortFn.resolveDataValue] : [])]
-    if (own.by?.length === by.length && by.every((part, i) => part === own.by![i])) return own
+    const by = isNumbers || text >= 0 ? [how, missing] : [sortFn, apart, passing, ...(isConstructed(sortFn) ? [sortFn.sort, sortFn.resolveDataValue] : []), ...reach]
+    if (own.by && sameItems(own.by, by)) return own
 
     if (isNumbers) this.#engine.rankNumbers(own.slot, values.numbers(), missing)
     else if (text >= 0) this.#engine.rankText(own.slot, text, how!.natural, missing)
@@ -117,8 +118,8 @@ export class EngineCopy<TData> {
       const { ranks, distinct } = compared(this.#source, values, id, sortFn, apart, passing)
       this.#engine.setRanks(own.slot, ranks, distinct)
     }
-    // Good for no other sort if an accessor took its own column away just now, because the rest of its rows counted as undefined.
-    own.by = values.reach === reach ? by : []
+    // Good for no other sort if user code took a column away just now, because the rest of its rows counted as undefined.
+    own.by = sameItems(reach, this.#source.reach()) ? by : []
     return own
   }
 

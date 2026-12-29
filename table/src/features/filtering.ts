@@ -2,7 +2,7 @@
 import type { TableColumn } from '../columns.ts'
 import { type Bounds, filterFn_includesString, filterFns, isBuiltIn, isByItems, isConstructed, isFound } from '../filterFns.ts'
 import type { Answers, DataRows } from '../rows.ts'
-import { cloneState, functionalUpdate, isPlain, setState } from '../state.ts'
+import { cloneState, functionalUpdate, isPlain, sameItems, setState } from '../state.ts'
 import type { TableInstance } from '../table.ts'
 import type { Column, ColumnDef, ColumnFilteringMethods, FilterFn, FilterFnDef, FilteringMethods, Row, Table } from '../types.ts'
 import type { ColumnValues } from '../values.ts'
@@ -107,7 +107,7 @@ export class Filter<TData> implements Answers {
   /** The columns whose values the function has to be called for. A global filter may have several, and one that passes is enough. */
   columns: ReadonlyArray<FilterColumn>
   /** What decides its answers besides the data. */
-  readonly #by: ReadonlyArray<unknown>
+  #by: ReadonlyArray<unknown>
   /** Whether its answers may depend on more than that. */
   isLoose = false
   /** 1 for a row that passes. */
@@ -119,8 +119,7 @@ export class Filter<TData> implements Answers {
   /** Whether every answer is there. */
   isDone = false
 
-  /** `all` are the columns of the table, because a custom function may read any of them. */
-  constructor(source: DataRows<TData>, all: ReadonlyArray<Column<TData>>, id: string, isGlobal: boolean, fn: FilterFn<TData>, value: unknown, columns: ReadonlyArray<Column<TData>>) {
+  constructor(source: DataRows<TData>, id: string, isGlobal: boolean, fn: FilterFn<TData>, value: unknown, columns: ReadonlyArray<Column<TData>>) {
     this.id = id
     this.isGlobal = isGlobal
     this.fn = fn
@@ -129,11 +128,13 @@ export class Filter<TData> implements Answers {
     const { filter, resolveDataValue } = fn as Partial<FilterFnDef<TData>>, parts = partsOf(this.value)
     // A list that `resolveFilterValue` made is another one each time.
     if (Array.isArray(this.value) && (this.value !== value || isByItems(fn))) parts[0] = 'a list'
-    this.#by = [isGlobal, id, fn, filter, resolveDataValue, columns.length, ...columns.map((column) => column.id), ...(isBuiltIn(fn) ? columns : all).flatMap((column) => [column.id, source.values(column.id)?.reach ?? 0]), ...parts]
+    this.#by = [isGlobal, id, fn, filter, resolveDataValue, columns.length, ...columns.map((column) => column.id), ...source.reach(isBuiltIn(fn) ? columns : undefined), ...parts]
   }
 
   /** Whether the other one would give the same answers. */
-  isLike(other: Filter<TData>): boolean { return this.#by.length === other.#by.length && this.#by.every((part, i) => Object.is(part, other.#by[i])) }
+  isLike(other: Filter<TData>): boolean { return sameItems(this.#by, other.#by) }
+  /** Makes it like no other, because its answers are good for these rows but for no later question. */
+  forget(): void { this.#by = [] }
 
   answer(row: number): unknown {
     if (this.odd.has(row)) return this.odd.get(row)
