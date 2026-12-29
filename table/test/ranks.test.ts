@@ -156,6 +156,12 @@ test('what the engine ranks is ranked once for every filter, and the rest once f
   table.setSorting([{ id: 'v', desc: true }])
   expect([ids(table), count()]).toEqual(['4 5', 3])
 })
+test('a column of mixed values is not ranked again for the sake of other columns', () => {
+  const count = ranked(), v = { accessorKey: 'v', sortFn: 'basic' }, table = constructTable({ data: values(...numbersAndText), columns: [v], initialState: { sorting: [{ id: 'v', desc: false }] } })
+  table.getRowModel()
+  change(table, { columns: [v, { accessorKey: 'w' }] }); table.setSorting([{ id: 'v', desc: true }]); table.getRowModel()
+  expect(count()).toBe(1)
+})
 
 const up = (id = 'v') => [{ id, desc: false }], byValue = (id: string, sign = 1) => (a: any, b: any) => sign * ((a.getValue(id) ?? 0) - (b.getValue(id) ?? 0))
 const v = (column: object) => [{ accessorKey: 'v', sortFn: 'basic', ...column }]
@@ -201,6 +207,20 @@ test('a custom sort function runs again when a column that it reads gets an acce
   expect([ids(own), ids(given)]).toEqual(['0 1 2', '0 1 2'])
   change(own, withB); own.setSorting([{ id: 'a', desc: true }]); change(given, { ...withB, state: { sorting: up('a') } })
   expect([ids(own), ids(given)]).toEqual(['0 2 1', '1 2 0'])
+})
+test.each(['sort', 'filter'])('a custom %s function runs again when a column that it reads gets or loses its accessor, and settings are given anew', (use) => {
+  let runs = 0
+  const ran = (work: () => unknown) => { const before = runs; work(); return runs > before }
+  const a = { accessorKey: 'a', sortFn: (x: any, y: any) => { runs++; return byValue('b')(x, y) }, filterFn: (row: any) => { runs++; return row.getValue('b') !== 3 } }
+  const render = (b: object | undefined, c: object) => ({ columns: b ? [a, b, c] : [c, a], state: use === 'sort' ? { sorting: up('a') } : { columnFilters: [{ id: 'a', value: 1 }] } })
+  const b = { accessorKey: 'b' }, c = { accessorKey: 'c' }, table = constructTable({ data: [3, 1, 2].map((b) => ({ a: 1, b })), ...render({ id: 'b' }, c) })
+  const seen = [undefined, render({ id: 'b' }, c), render(b, c), render(b, c), render({ id: 'b' }, c), render(b, c), render(undefined, c)].map((options) => {
+    if (options) change(table, options)
+    return [ran(() => table.getRowModel()), ids(table)]
+  })
+  const [without, withB] = use === 'sort' ? ['0 1 2', '1 2 0'] : ['0 1 2', '1 2']
+  // What it read of the column stays, so its answers are the same without it.
+  expect(seen).toEqual([[true, without], [false, without], [true, withB], [false, withB], [true, withB], [true, withB], [true, withB]])
 })
 test('an order that was made while its column went away is made again once the settings are given anew', () => {
   let done = false

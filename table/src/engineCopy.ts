@@ -108,7 +108,9 @@ export class EngineCopy<TData> {
   /** Ranks a column, unless its ranks are still good. */
   #rank({ id, sortFn, def }: Sort<TData>, passing: Uint32Array | undefined): Ranks {
     // User code may have taken the column away before anything read it.
-    const values = this.#source.values(id) ?? new ColumnValues(this.#source.length), reach = this.#source.reach(), how = engineSort(sortFn)
+    const values = this.#source.values(id) ?? new ColumnValues(this.#source.length), how = engineSort(sortFn)
+    // Only a function that gets the rows can read more than this column.
+    const reads = how && [{ id }], reach = this.#source.reach(reads)
     // Whether the rows whose value is undefined stay out of the comparison.
     const apart = !!def.sortUndefined
     let own = this.#ranks.get(id)
@@ -129,7 +131,7 @@ export class EngineCopy<TData> {
       this.#engine.setRanks(own.slot, ranks, distinct)
     }
     // Good for no other sort if user code took a column away just now, because the rest of its rows counted as undefined.
-    own.by = sameItems(reach, this.#source.reach()) ? by : []
+    own.by = sameItems(reach, this.#source.reach(reads)) ? by : []
     return own
   }
 

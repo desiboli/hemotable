@@ -133,6 +133,42 @@ test('a view that gives equal settings with each render stays on its page', asyn
   expect(pageOf(table)).toBe(0)
 })
 
+const years = (a: any, b: any) => a.getValue('age') - b.getValue('age'), grown = (row: any, id: string) => row.getValue(id) !== 3
+test.each<[string, object, object, boolean]>([
+  ['nothing sorted', { sorting: [] }, {}, false],
+  ['a built-in sort function', { sorting: byAge() }, {}, false],
+  ['a custom sort function', { sorting: byAge() }, { sortFn: years }, true],
+  ['a built-in filter', { columnFilters: [{ id: 'age', value: [0, 28] }] }, {}, false],
+  ['a built-in filter and a built-in sort function', { columnFilters: [{ id: 'age', value: [0, 28] }], sorting: byAge() }, {}, false],
+  ['a custom filter', { columnFilters: [{ id: 'age', value: 1 }] }, { filterFn: grown }, true],
+  ['a built-in global filter', { columnFilters: [], globalFilter: '2' }, {}, false],
+  ['a custom global filter', { columnFilters: [], globalFilter: '2' }, { globalFilterFn: grown }, true],
+])('with %s, given anew but equal, a column that has nothing to do with it does not reset the page', async (_, settings, { globalFilterFn, ...own }: any, isCustom) => {
+  const age = { accessorKey: 'age', sortFn: 'basic', filterFn: 'inNumberRange', ...own }, name = { accessorKey: 'name' }, note = { id: 'note', accessorFn: (row: any) => row.age, enableGlobalFilter: false }
+  const render = (...columns: Array<object>) => ({ columns, state: structuredClone(settings) }), table = await open({ data: numbered(200), globalFilterFn, ...render(name, age, note) })
+  const stays = async (...columns: Array<object>) => {
+    const model = table.getRowModel()
+    change(table, render(...columns))
+    const isKept = table.getRowModel() === model
+    await settle()
+    expect(pageOf(table)).toBe(isKept ? 2 : 0)
+    table.setPageIndex(2)
+    return isKept
+  }
+  expect([await stays(note, age, name), await stays(name, note, age, { id: 'buttons' }), await stays(name, age, note)]).toEqual([true, true, true])
+  // A custom function may read any column that has values.
+  expect([await stays(name, age), await stays(note, name, age)]).toEqual([!isCustom, !isCustom])
+})
+test('new columns alone are no change of the order, also if nothing was sorted by the old ones yet', async () => {
+  const sortedBy = (invertSorting: boolean) => [{ accessorKey: 'age', sortFn: 'basic', invertSorting }]
+  const table = constructTable({ data: numbered(30), columns: sortedBy(false), initialState: { pagination: page(2), sorting: byAge() } })
+  expect(table.getRowCount()).toBe(30)
+  await settle()
+  change(table, { columns: sortedBy(true) }); table.getRowModel()
+  await settle()
+  expect(pageOf(table)).toBe(2)
+})
+
 /** Lets errors that nobody caught reach the test, and not the process. */
 async function uncaught(work: () => unknown): Promise<Array<string>> {
   const errors: Array<string> = [], others = process.listeners('uncaughtException'), keep = (error: Error) => { errors.push(error.message) }

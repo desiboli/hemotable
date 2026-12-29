@@ -4,6 +4,7 @@ import { bytes, EngineCopy, type Sort, TRIES } from './engineCopy.ts'
 import { ask, Filter, type FilterColumn, findNumbers, look } from './features/filtering.ts'
 import { boundsOf, isBuiltIn, isInNumbers, searchFold } from './filterFns.ts'
 import { DataRows, Pass, rowModel } from './rows.ts'
+import { engineSort } from './sortFns.ts'
 import { sameItems } from './state.ts'
 import type { TableInstance } from './table.ts'
 import type { Column, PaginationState, Row, RowModel, SortFnDef, SortingState, TableState } from './types.ts'
@@ -42,8 +43,12 @@ interface Order<TData> {
   sorts: Array<Sort<TData>>
   /** Whether the rows were ever sorted like this. Until then, new columns make another order. */
   used: boolean
+  /** Whether a function is called to compare the rows. The next time it may find values that it did not find before. */
+  isCustom: boolean
+  /** What was read of it. */
   model?: RowModel<TData>
   places?: Uint32Array
+  page?: { cut: PaginationState; model: RowModel<TData> }
 }
 
 /** What decides the rows of a stage. */
@@ -58,7 +63,6 @@ export class Pipeline<TData> {
   #passed: Passing<TData> | undefined
   /** The second one is for `manualSorting`, so that switching that off again finds the first one. */
   #orders: Array<Order<TData> | undefined> = []
-  #page: { cut: PaginationState; order: Order<TData>; model: RowModel<TData> } | undefined
   /** The filtered models, by the rows that pass. */
   readonly #models = new WeakMap<Uint32Array, RowModel<TData>>()
   #copy: EngineCopy<TData> | undefined
@@ -83,7 +87,7 @@ export class Pipeline<TData> {
   get #rows(): DataRows<TData> {
     if (this.#data?.given === this.#table.options.data) return this.#data
     this.#drop()
-    this.#passed = this.#page = undefined
+    this.#passed = undefined
     this.#orders = []
     this.#made.add('core')
     return (this.#data = new DataRows(this.#table))
@@ -137,11 +141,11 @@ export class Pipeline<TData> {
     return this.read((source) => {
       const order = this.#sorted()
       if (!(order.passing ?? source).length) return this.#model(source, order)
-      if (this.#page?.cut === cut && this.#page.order === order) return this.#page.model
+      if (order.page?.cut === cut) return order.page.model
       const { pageIndex, pageSize } = cut, from = pageIndex ? pageIndex * pageSize : 0
       const model = rowModel(this.#cut(source, order, from, from + pageSize), () => this.#filtered(source, order.passing), true)
       // It is empty if user code set new data meanwhile, and the order may go on with that.
-      if (source === this.#rows) this.#page = { cut, order, model }
+      if (source === this.#rows) order.page = { cut, model }
       return model
     })
   }
@@ -361,8 +365,9 @@ export class Pipeline<TData> {
       const column = table.getColumn(id)
       if (column?.getCanSort()) sorts.push({ id, desc, sortFn: column.getSortFn(), def: column.columnDef })
     }
-    const by = [manual || state.sorting, filtered, ...source.reach(), ...sorts.flatMap(({ id, desc, sortFn, def }) => [id, desc, sortFn, (sortFn as Partial<SortFnDef<TData>>).sort, sortFn.resolveDataValue, def.sortUndefined, def.invertSorting])]
-    const now = { given: sorting, filters, columns }, order = old && sameItems(old.by, by) ? Object.assign(old, now) : { ...now, by, filtered, passing, sorts, used: !sorts.length }
+    const isCustom = !sorts.every(({ sortFn }) => engineSort(sortFn))
+    const by = [manual || state.sorting, filtered, ...source.reach(isCustom ? undefined : sorts), ...sorts.flatMap(({ id, desc, sortFn, def }) => [id, desc, sortFn, (sortFn as Partial<SortFnDef<TData>>).sort, sortFn.resolveDataValue, def.sortUndefined, def.invertSorting])]
+    const now = { given: sorting, filters, columns }, order = old && sameItems(old.by, by) ? Object.assign(old, now) : { ...now, by, filtered, passing, sorts, used: !sorts.length, isCustom }
     // A filter function may have set new data, or an accessor while the sort functions were chosen.
     if (source !== this.#rows) return order
     if (isAnew && order !== old && !manual) this.#made.add('sorted')
@@ -372,6 +377,9 @@ export class Pipeline<TData> {
   /** What the engine has of these rows, which is nothing if its table is lost. */
   #copied(source: DataRows<TData>): EngineCopy<TData> {
     if (this.#copy?.lost) this.#drop()
-    return (this.#copy ??= new EngineCopy(source))
+    if (this.#copy) return this.#copy
+    // Its ranks are made again, and with other ones the pages read so far would not go with the next ones.
+    for (const order of this.#orders) if (order?.isCustom) order.model = order.places = order.page = undefined
+    return (this.#copy = new EngineCopy(source))
   }
 }

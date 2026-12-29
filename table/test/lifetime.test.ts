@@ -31,6 +31,26 @@ test('a table that was never read, or is not sorted, can be disposed too', () =>
   dispose(); plain.getRowModel(); plain.dispose()
   expect([ids(plain), memory()]).toEqual(['0 1 2', [0, 0]])
 })
+test.each<[string, (table: any) => unknown]>([
+  ['dispose()', (table) => table.dispose()], ['a crash', () => expect(crash).toThrow('crashed')], ['the end of a task on a server', () => settle()],
+])('all pages agree after %s, also if a custom sort function finds more values by then', async (_, end) => {
+  host.server = true
+  const byB = (a: any, b: any) => (a.getValue('b') ?? 0) - (b.getValue('b') ?? 0), a = { accessorKey: 'a', sortFn: byB }
+  const table = constructTable({ data: [2, 5, 3, 4, 6, 1].map((b) => ({ a: 1, b })), columns: [a], initialState: { sorting: [{ id: 'a', desc: false }], pagination: { pageIndex: 0, pageSize: 2 } } })
+  const read = (pageIndex: number) => { table.setPageIndex(pageIndex); return ids(table) }
+  const whole = () => table.getSortedRowModel().rows.map((row: any) => row.id).join(' '), places = () => table.getCoreRowModel().rows.map((row: any) => row.getDisplayIndex()).join(' ')
+  expect([ids(table), whole(), places()]).toEqual(['0 1', '0 1 2 3 4 5', '0 1 2 3 4 5'])
+  change(table, { columns: [a, { accessorKey: 'b' }] })
+  await end(table)
+  expect(table.getVisibleRows(2, 6).map((row: any) => row.id).join(' ')).toBe('2 3 1 4')
+  expect([ids(table), read(1), read(2), read(0), whole(), places()]).toEqual(['5 0', '2 3', '1 4', '5 0', '5 0 2 3 1 4', '1 4 2 3 5 0'])
+})
+test('a table that is sorted by a built-in function keeps its models when its memory is taken again', () => {
+  const table = sorted({ initialState: { sorting: byName(), pagination: { pageIndex: 0, pageSize: 2 } } }), models = () => [table.getSortedRowModel(), table.getRowModel()], before = models()
+  table.dispose()
+  expect([table.getVisibleRows(2, 3)[0].id, openTables()]).toEqual(['1', 1])
+  models().forEach((model, i) => expect(model).toBe(before[i]))
+})
 test('disposing one table leaves the others their data and their order', () => {
   const [first, second] = [sorted({ initialState: { sorting: byName(), pagination: { pageIndex: 0, pageSize: 2 } } }), sorted()]
   expect([ids(first), ids(second), openTables()]).toEqual(['2 0', '2 0 1', 2])

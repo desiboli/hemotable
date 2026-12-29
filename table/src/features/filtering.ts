@@ -108,6 +108,8 @@ export class Filter<TData> implements Answers {
   columns: ReadonlyArray<FilterColumn>
   /** What decides its answers besides the data. */
   #by: ReadonlyArray<unknown>
+  /** The ids of its columns. */
+  readonly #ids: ReadonlyArray<string>
   /** Whether its answers may depend on more than that. */
   isLoose = false
   /** 1 for a row that passes. */
@@ -128,11 +130,14 @@ export class Filter<TData> implements Answers {
     const { filter, resolveDataValue } = fn as Partial<FilterFnDef<TData>>, parts = partsOf(this.value)
     // A list that `resolveFilterValue` made is another one each time.
     if (Array.isArray(this.value) && (this.value !== value || isByItems(fn))) parts[0] = 'a list'
-    this.#by = [isGlobal, id, fn, filter, resolveDataValue, columns.length, ...columns.map((column) => column.id), ...source.reach(isBuiltIn(fn) ? columns : undefined), ...parts]
+    this.#ids = columns.map((column) => column.id)
+    this.#by = [isGlobal, id, fn, filter, resolveDataValue, columns.length, ...this.#ids.toSorted(), ...source.reach(isBuiltIn(fn) ? columns : undefined), ...parts]
   }
 
-  /** Whether the other one would give the same answers. */
-  isLike(other: Filter<TData>): boolean { return sameItems(this.#by, other.#by) }
+  /** Whether the other one would give the same answers. A global filter stops at the first column that passes, so their order only shows in what it noted. */
+  isLike(other: Filter<TData>): boolean {
+    return sameItems(this.#by, other.#by) && (!(this.meta.size + other.meta.size) || sameItems(this.#ids, other.#ids))
+  }
   /** Makes it like no other, because its answers are good for these rows but for no later question. */
   forget(): void { this.#by = [] }
 

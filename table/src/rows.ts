@@ -178,11 +178,15 @@ export class DataRows<TData> {
    */
   values(columnId: string): ColumnValues | undefined { return this.#values.get(columnId) }
   /**
-   * How much of these columns can be read now, or of all columns. What user code said about the rows is good for as long as
-   * this stays the same, because it may have read any of them.
+   * How much of these columns can be read now, or of all columns, whatever place they have. What user code said about the
+   * rows is good for as long as this stays the same, because it may have read any of them.
    */
-  reach(columns: ReadonlyArray<Column<TData>> = this.table.getAllFlatColumns()): Array<unknown> {
-    return columns.flatMap(({ id }) => [id, this.values(id)?.reach ?? 0])
+  reach(columns: ReadonlyArray<{ id: string }> = this.table.getAllFlatColumns()): Array<string> {
+    return columns.flatMap(({ id }) => {
+      const reach = this.values(id)?.reach
+      // To user code a column without values looks the same as none.
+      return reach ? `${reach} ${id}` : []
+    }).sort()
   }
   value(columnId: string, row: number): unknown { return this.values(columnId)?.read(row) }
   uniqueValues(columnId: string, row: number): unknown { return this.#uniqueValues.get(columnId)?.read(row) }

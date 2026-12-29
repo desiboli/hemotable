@@ -69,6 +69,14 @@ test('a new custom function runs again once the settings are given anew, because
     expect(ids(table)).toBe('3')
   }
 })
+test('a custom global filter runs again when the columns that it searches change places, if it noted something', () => {
+  const globalFilterFn = (_row: any, id: string, _value: unknown, addMeta: (meta: string) => void) => { addMeta(`from ${id}`); return true }
+  const age = { accessorKey: 'age' }, name = { accessorKey: 'name' }, state = () => ({ columnFilters: [], globalFilter: 'x' })
+  const table = constructTable({ data: numbered(1), columns: [age, name], globalFilterFn, state: state() }), notes = () => ({ ...table.getRowModel().rows[0].columnFiltersMeta })
+  expect(notes()).toEqual({ age: 'from age' })
+  change(table, { columns: [name, age], state: state() })
+  expect(notes()).toEqual({ name: 'from name' })
+})
 test('another function for a column counts from the next change of the filters, as in TanStack', () => {
   const beside = (filterFn: unknown) => ({ columns: [{ accessorKey: 'age', filterFn }, { accessorKey: 'name', filterFn: () => true }] })
   const table = constructTable({ data: numbered(4), ...beside((row: any) => row.index > 1), initialState: { columnFilters: where({ age: 1 }) } })

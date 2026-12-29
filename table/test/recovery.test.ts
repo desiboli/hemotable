@@ -525,3 +525,13 @@ test('flags that a value kept from being read are there once it can be read', ()
   broken = false
   expect({ ...row.columnFilters }).toEqual({ a: true, b: true })
 })
+test('rows show their flags again when the settings from before a filter that throws come back', () => {
+  const filterFn = (row: any, id: string, value: number) => { if (value > 2) throw new Error('bad row'); return row.getValue(id) > value }
+  const good = { columnFilters: [{ id: 'v', value: 2 }] }, table = constructTable({ data: values(1, 2, 3), columns: [{ accessorKey: 'v', filterFn }], state: good })
+  const flags = () => table.getCoreRowModel().rows.map((row: any) => ({ ...row.columnFilters }))
+  expect([ids(table), flags()]).toEqual(['2', [{ v: false }, { v: false }, { v: true }]])
+  change(table, { state: { columnFilters: [{ id: 'v', value: 9 }] } })
+  expect(() => table.getRowModel()).toThrow('bad row')
+  change(table, { state: good })
+  expect([ids(table), flags()]).toEqual(['2', [{ v: false }, { v: false }, { v: true }]])
+})
