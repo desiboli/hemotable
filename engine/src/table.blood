@@ -210,14 +210,39 @@ pub fn sort(mut t: Table, slots: [u32], flags: [u32]) -> i32 {
         if same { same = t.ordered_by[c * 2] == slots[c] && t.ordered_by[c * 2 + 1] == flags[c] }
     }
     if !same {
-        if slots.len == 1 && flags[0] == 0u32 { t.order = t.ranks[slots[0].to_u64()].perm.clone() }
-        else { t.order = combine(t, slots, flags) }
+        t.order = if slots.len == 1 { one_column(t.ranks[slots[0].to_u64()], flags[0]) } else { combine(t, slots, flags) }
         t.ordered_by.clear()
         for c: u64 in 0..slots.len { t.ordered_by.push(slots[c]); t.ordered_by.push(flags[c]) }
     }
     if !t.filtered { return t.rows.to_i32() }
     for i: u64 in 0..n { let r = t.order[i]; if t.passes[r.to_u64()] != 0u8 { t.shown.push(r) } }
     t.shown.len().to_i32()
+}
+
+/// One column needs no sort, because `perm` lists its rows by rank already, ties in data order and missing rows last.
+@overflow(wrap)
+priv fn one_column(ranks: Ranks, flags: u32) -> Vec<u32> {
+    let n = ranks.perm.len()
+    let present = n
+    while present > 0 && ranks.rank[ranks.perm[present - 1].to_u64()] == ranks.distinct { present -= 1 }
+    let order = Vec.filled(n, 0u32)
+    let first = (flags & 2u32) != 0u32
+    let to: u64 = if first { n - present } else { 0 }
+    let missing: u64 = if first { 0 } else { present }
+    for i: u64 in present..n { order[missing + i - present] = ranks.perm[i] }
+    if (flags & 1u32) == 0u32 { for i: u64 in 0..present { order[to + i] = ranks.perm[i] } }
+    else {
+        // From the last group of ties to the first, each one forward.
+        let end = present
+        while end > 0 {
+            let start = end - 1
+            let rank = ranks.rank[ranks.perm[start].to_u64()]
+            while start > 0 && ranks.rank[ranks.perm[start - 1].to_u64()] == rank { start -= 1 }
+            for i: u64 in start..end { order[to] = ranks.perm[i]; to += 1 }
+            end = start
+        }
+    }
+    move order
 }
 
 /// Packs ranks from the last column to the first. A full key is sorted before the next one starts, which a

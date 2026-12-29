@@ -16,6 +16,55 @@ test "missing rows go last or first as asked, in either direction" {
     assert rows(t, 1u32) == [1u32, 0u32, 3u32, 2u32]
 }
 
+test "one column sorts with all four flags, and ties keep data order" {
+    let t = new_table(7u32)
+    assert rank_numbers(mut t, 0u32, [2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0], [0u8, 1u8, 0u8, 0u8, 1u8, 0u8, 0u8]) >= 0
+    // The same with ranks from JavaScript, where a missing row holds `distinct`.
+    assert rank_set(mut t, 1u32, [1u32, 2u32, 0u32, 1u32, 2u32, 0u32, 1u32], 2u32) == 2
+    for slot: u32 in 0u32..2u32 {
+        assert sort(mut t, [slot], [0u32]) == 7
+        assert rows(t, 1u32) == [2u32, 5u32, 0u32, 3u32, 6u32, 1u32, 4u32]
+        assert sort(mut t, [slot], [1u32]) == 7
+        assert rows(t, 1u32) == [0u32, 3u32, 6u32, 2u32, 5u32, 1u32, 4u32]
+        assert sort(mut t, [slot], [2u32]) == 7
+        assert rows(t, 1u32) == [1u32, 4u32, 2u32, 5u32, 0u32, 3u32, 6u32]
+        assert sort(mut t, [slot], [3u32]) == 7
+        assert rows(t, 1u32) == [1u32, 4u32, 0u32, 3u32, 6u32, 2u32, 5u32]
+    }
+}
+
+test "a column where every row is missing, or none, and a table without rows" {
+    let t = new_table(3u32)
+    let empty = new_table(0u32)
+    assert rank_numbers(mut t, 0u32, [0.0, 0.0, 0.0], [1u8, 1u8, 1u8]) >= 0
+    assert rank_numbers(mut t, 1u32, [2.0, 1.0, 2.0], [0u8, 0u8, 0u8]) == 2
+    assert rank_numbers(mut empty, 0u32, [], []) == 0
+    for flags: u32 in 0u32..4u32 {
+        assert sort(mut t, [0u32], [flags]) == 3
+        assert rows(t, 1u32) == [0u32, 1u32, 2u32]
+        assert sort(mut t, [1u32], [flags]) == 3
+        assert rows(t, 1u32) == (if (flags & 1u32) == 0u32 { [1u32, 0u32, 2u32] } else { [0u32, 2u32, 1u32] })
+        assert sort(mut empty, [0u32], [flags]) == 0
+        assert rows(empty, 1u32).len() == 0
+    }
+}
+
+test "one column follows its saved order and does not sort" {
+    let t = new_table(4u32)
+    assert rank_numbers(mut t, 0u32, [1.0, 1.0, 2.0, 0.0], [0u8, 0u8, 0u8, 1u8]) >= 0
+    // Swapped by hand: a sort would put the tied rows back into data order.
+    t.ranks[0].perm[0] = 1u32
+    t.ranks[0].perm[1] = 0u32
+    assert sort(mut t, [0u32], [0u32]) == 4
+    assert rows(t, 1u32) == [1u32, 0u32, 2u32, 3u32]
+    assert sort(mut t, [0u32], [1u32]) == 4
+    assert rows(t, 1u32) == [2u32, 1u32, 0u32, 3u32]
+    assert sort(mut t, [0u32], [2u32]) == 4
+    assert rows(t, 1u32) == [3u32, 1u32, 0u32, 2u32]
+    assert sort(mut t, [0u32], [3u32]) == 4
+    assert rows(t, 1u32) == [3u32, 2u32, 1u32, 0u32]
+}
+
 test "a sort key wider than 64 bits still puts the first column first" {
     let t = new_table(3000u32)
     let first = Vec.filled(3000u64, 0.0f64)
