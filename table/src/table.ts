@@ -24,19 +24,15 @@ export class TableInstance<TData> implements Table<TData> {
     this.options = { ...options }
     this.initialState = initialStateOf(options)
     this.store = new Store(this.initialState, options.state)
-    this._pipeline = new Pipeline(this)
+    this._pipeline = new Pipeline(this, () => { if (this.#columns) this.#columns.failed = true })
   }
 
   setOptions(updater: Updater<TableOptions<TData>>): void {
     const old = this.options, options = { ...old, ...functionalUpdate(updater, old), initialState: old.initialState! }
     checkOptions(options)
     this.options = options
-    if (options.data !== old.data) this._pipeline.changed('data')
-    // As in TanStack, new defaults alone make no new columns, unless they may repair a sort function that throws.
-    if (options.columns !== old.columns || (options.defaultColumn !== old.defaultColumn && this._pipeline.failed)) {
-      this.#columns = undefined
-      this._pipeline.changed('columns')
-    }
+    if (options.data !== old.data) this._pipeline.dataChanged()
+    if (options.columns !== old.columns) this.#columns = undefined
     this.store.control(options.state)
   }
   reset(): void { this.store.reset() }
@@ -46,7 +42,11 @@ export class TableInstance<TData> implements Table<TData> {
     if (!this.#defaultColumn || this.#defaultColumn.from !== from) this.#defaultColumn = { from, def: { ...defaultColumn, ...from } }
     return this.#defaultColumn.def
   }
-  get #made(): Columns<TData> { return (this.#columns ??= new Columns(this)) }
+  get #made(): Columns<TData> {
+    // As in TanStack, new defaults alone make no new columns, unless they may repair what threw an error.
+    if (this.#columns?.failed && this.#columns.defaults !== this.options.defaultColumn) this.#columns = undefined
+    return (this.#columns ??= new Columns(this))
+  }
   getAllColumns(): Array<Column<TData>> { return this.#made.all }
   getAllFlatColumns(): Array<Column<TData>> { return this.#made.flat }
   getAllFlatColumnsById(): Record<string, Column<TData>> { return this.#made.flatById }

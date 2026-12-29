@@ -2,7 +2,7 @@
 // Turns column definitions into columns.
 import * as pagination from './features/pagination.ts'
 import * as sorting from './features/sorting.ts'
-import type { AccessorFn, Column, ColumnDef, ColumnHelper, ColumnSortingMethods, Table } from './types.ts'
+import type { AccessorFn, Column, ColumnDef, ColumnHelper, ColumnSortingMethods, Table, TableOptions } from './types.ts'
 
 /** Every part that some kind of column definition has. */
 interface AnyColumnDef<TData> {
@@ -77,8 +77,13 @@ export class Columns<TData> {
   readonly leaf: Array<Column<TData>>
   readonly flatById: Record<string, Column<TData>>
   readonly leafById: Record<string, Column<TData>>
+  /** The defaults that they were made with. */
+  readonly defaults: TableOptions<TData>['defaultColumn']
+  /** Whether a read threw an error while the table had them. */
+  failed = false
 
   constructor(table: Table<TData>) {
+    this.defaults = table.options.defaultColumn
     this.all = makeColumns(table, table.options.columns)
     this.flat = this.all.flatMap((column) => column.getFlatColumns())
     this.leaf = this.all.flatMap((column) => column.getLeafColumns())

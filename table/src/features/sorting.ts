@@ -13,8 +13,10 @@ export const tableMethods: SortingMethods & ThisType<TableInstance<any>> = {
 }
 
 /** The values that automatic choices look at: those of the first 10 rows that pass the filters. */
-const firstValues = (column: TableColumn<any>): Array<unknown> =>
-  (column.table as TableInstance<any>)._pipeline.rows('filtered', 0, 10).map((row) => row.getValue(column.id))
+const firstValues = ({ id, table }: TableColumn<any>): Array<unknown> => {
+  const { _pipeline } = table as TableInstance<any>
+  return _pipeline.read(() => _pipeline.rows('filtered', 0, 10).map((row) => row.getValue(id)))
+}
 
 /** Undefined if there is no such function. */
 const named = ({ table }: TableColumn<any>, name: unknown): SortFn<any> | undefined =>

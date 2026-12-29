@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest'
-import { attempt, stop } from '../src/engine/instance.ts'
+import { attempt, openTables, stop } from '../src/engine/instance.ts'
 import { crash } from './crash.ts'
 import { columns, ids, numbered, people } from './helpers.ts'
 import { constructTable } from './table.ts'
@@ -57,13 +57,56 @@ test('any option that repairs a sort function that throws is enough', () => {
     expect(ids(table)).toBe(expected)
   }
 })
-test('new defaults make new columns only once after an error', () => {
-  const table = constructTable({ data: numbered(3), columns: [{ accessorKey: 'age', sortFn: () => { throw new Error('bad pair') } }], initialState: { sorting: [{ id: 'age', desc: true }] } })
-  const again = () => { const old = table.getColumn('age'); table.setOptions((options: any) => ({ ...options, defaultColumn: {} })); return table.getColumn('age') !== old }
-  expect(again()).toBe(false)
+const change = (table: any, options: object) => table.setOptions((old: any) => ({ ...old, ...options }))
+const oldestFirst = [{ id: 'age', desc: true }], repaired = { defaultColumn: { sortFn: (a: any, b: any) => a.getValue('age') - b.getValue('age') } }
+const withBrokenDefaults = () => constructTable({
+  data: numbered(3), columns: [{ accessorKey: 'age' }, { accessorKey: 'name', sortFn: 'text' }],
+  defaultColumn: { sortFn: () => { throw new Error('bad pair') } }, initialState: { sorting: oldestFirst },
+})
+test.each<[string, (table: any) => void]>([
+  ['at once', (table) => change(table, repaired)],
+  ['together with new data', (table) => change(table, { data: numbered(3), ...repaired })],
+  ['after new data', (table) => { change(table, { data: numbered(3) }); change(table, repaired) }],
+  ['after a sort by another column', (table) => {
+    table.setSorting([{ id: 'name', desc: false }])
+    expect(ids(table)).toBe('0 1 2')
+    table.setSorting(oldestFirst); change(table, repaired)
+  }],
+])('new defaults repair a sort function that throws, %s', (_, repair) => {
+  const table = withBrokenDefaults()
+  expect(() => table.getRowModel()).toThrow('bad pair')
+  repair(table)
+  expect(ids(table)).toBe('2 1 0')
+})
+test('new defaults that came before the error count after it', () => {
+  const table = withBrokenDefaults()
+  table.getAllColumns()
+  change(table, repaired)
+  expect(() => table.getRowModel()).toThrow('bad pair')
+  expect(ids(table)).toBe('2 1 0')
+})
+test('new defaults repair a sort that an accessor stops while its function is chosen', () => {
+  const table = constructTable({ data: numbered(3), columns: [{ id: 'x', accessorFn: (row: any) => row.gone.age }], initialState: { sorting: [{ id: 'x', desc: true }] } })
+  expect(() => table.getRowModel()).toThrow(TypeError)
+  change(table, { defaultColumn: { enableSorting: false } })
+  expect(ids(table)).toBe('0 1 2')
+})
+test('new defaults repair a click that an accessor stops while the direction is chosen', () => {
+  const table = constructTable({ data: numbered(3), columns: [{ id: 'x', accessorFn: (row: any) => row.gone.age }] })
+  expect(() => table.getColumn('x').toggleSorting()).toThrow(TypeError)
+  change(table, { defaultColumn: { sortDescFirst: false } })
+  table.getColumn('x').toggleSorting()
+  expect(table.store.state.sorting).toEqual([{ id: 'x', desc: false }])
+})
+test('new defaults make new columns only after an error, and only once', () => {
+  const table = withBrokenDefaults(), withDefaults = () => { change(table, { defaultColumn: {} }); return table.getColumn('age') }
+  const first = table.getColumn('age')
+  expect(withDefaults()).toBe(first)
   expect(() => table.getRowModel()).toThrow('bad pair')
   table.setSorting([])
-  expect([ids(table), again(), again()]).toEqual(['0 1 2', true, false])
+  const second = withDefaults()
+  expect(second).not.toBe(first)
+  expect(withDefaults()).toBe(second)
 })
 test('an error in the second column leaves the first one right', () => {
   let broken = true
@@ -213,4 +256,35 @@ test('a sort function that always sets new data ends in an error', () => {
   expect(() => table.getRowModel()).toThrow('new data')
   table.setSorting([])
   expect(ids(table)).toBe('0 1 2')
+})
+test('memory that a sort function releases is given back after the sort', () => {
+  const sorted = (sortFn: (a: any, b: any) => number) => constructTable({ data: numbered(4), columns: [{ accessorKey: 'name' }, { accessorKey: 'age', sortFn }], initialState: { sorting: [{ id: 'age', desc: true }, { id: 'name', desc: false }], pagination: { pageIndex: 0, pageSize: 2 } } })
+  const byAge = (a: any, b: any) => a.getValue('age') - b.getValue('age')
+  const always: any = sorted((a, b) => { always._pipeline.release(); return byAge(a, b) })
+  expect([ids(always), openTables()]).toEqual(['3 2', 0])
+  always.nextPage()
+  expect([ids(always), openTables()]).toEqual(['1 0', 0])
+
+  let done = false
+  const once: any = sorted((a, b) => {
+    if (!done) { done = true; once._pipeline.release(); once.setOptions((old: any) => ({ ...old, data: numbered(6) })) }
+    return byAge(a, b)
+  })
+  expect([ids(once), openTables()]).toEqual(['5 4', 0])
+  // It released once, so the next read keeps what it copies.
+  once.nextPage()
+  expect([ids(once), openTables()]).toEqual(['3 2', 1])
+  once._pipeline.release()
+
+  let fails = true
+  const broken: any = sorted((a, b) => { broken._pipeline.release(); if (fails) throw new Error('bad pair'); return byAge(a, b) })
+  expect(() => broken.getRowModel()).toThrow('bad pair')
+  expect(openTables()).toBe(0)
+  fails = false
+  expect(ids(broken)).toBe('3 2')
+})
+test('a read inside a sort function that releases memory leaves the outer sort alone', () => {
+  const visit = detour('w'), sortFn = (a: any, b: any) => { visit(table); table._pipeline.release(); return a.getValue('v') - b.getValue('v') }
+  const table: any = constructTable({ data: pairs, columns: [{ accessorKey: 'v', sortFn }, { accessorKey: 'w' }], initialState: { sorting: [{ id: 'v', desc: true }] } })
+  expect([ids(table), openTables()]).toEqual(['3 2 1 0', 0])
 })

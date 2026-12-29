@@ -3,7 +3,7 @@ import { EngineTable, type SortKey } from './engine/client.ts'
 import { attempt } from './engine/instance.ts'
 import { DataRows, rowModel } from './rows.ts'
 import { anything, engineSort, isConstructed, toText } from './sortFns.ts'
-import type { ColumnDef, PaginationState, Row, RowModel, SortFn, SortingState, Table } from './types.ts'
+import type { Column, ColumnDef, PaginationState, Row, RowModel, SortFn, SortingState, Table } from './types.ts'
 import type { ColumnValues } from './values.ts'
 
 /** Rows go through these in this order. */
@@ -16,9 +16,11 @@ interface Sort<TData> { id: string; desc: boolean; sortFn: SortFn<TData>; def: C
 interface Order<TData> {
   sorting: SortingState
   passing: Uint32Array | undefined
+  /** The columns that it was made from. */
+  columns: Array<Column<TData>>
   /** Empty if the rows stay in the order of the data. */
   sorts: Array<Sort<TData>>
-  /** Whether the rows were ever sorted like this. */
+  /** Whether the rows were ever sorted like this. Until then, new columns make another order. */
   used: boolean
   model?: RowModel<TData>
   places?: Uint32Array
@@ -53,10 +55,17 @@ export class Pipeline<TData> {
   #order: Order<TData> | undefined
   #page: { cut: PaginationState; order: Order<TData>; model: RowModel<TData> } | undefined
   #copy: Copy<TData> | undefined
-  /** Whether the last sort threw an error, and neither the data nor the columns are new since. */
-  failed = false
+  readonly #failed: () => void
+  /** How many reads are running, one inside the other. */
+  #reading = 0
+  /** Whether `release` was called during one. */
+  #releasing = false
 
-  constructor(table: Table<TData>) { this.#table = table }
+  /** `failed` is called when a read throws an error. */
+  constructor(table: Table<TData>, failed: () => void) {
+    this.#table = table
+    this.#failed = failed
+  }
 
   get #rows(): DataRows<TData> { return (this.#data ??= new DataRows(this.#table)) }
 
@@ -68,19 +77,34 @@ export class Pipeline<TData> {
 
   count(stage: Stage): number { return (stage === 'core' ? undefined : this.#passing()?.length) ?? this.#rows.count }
 
-  /** Reads from the rows of the data. Starts again if user code sets new data meanwhile, so that one read never mixes the two. */
-  #read<T>(work: (source: DataRows<TData>) => T): T {
-    for (let tries = 0; tries < TRIES; tries++) {
-      const source = this.#rows, result = work(source)
-      if (source === this.#rows) return result
+  /**
+   * Runs a read, which is all work that calls accessors or sort functions. Starts it again if they set new data meanwhile, so
+   * that one read never mixes the two.
+   */
+  read<T>(work: (source: DataRows<TData>) => T): T {
+    this.#reading++
+    try {
+      for (let tries = 0; tries < TRIES; tries++) {
+        const source = this.#rows, result = work(source)
+        if (source === this.#rows) return result
+      }
+      throw new Error('Every read of the table set new data, so it never ends. Do not set data in an accessor or a sort function.')
+    } catch (error) {
+      // Any option may repair it, so the next read looks at all of them again.
+      this.#order = undefined
+      this.#failed()
+      throw error
+    } finally {
+      if (!--this.#reading && this.#releasing) {
+        this.#releasing = false
+        this.#drop()
+      }
     }
-    this.failed = true
-    throw new Error('Every read of the table set new data, so it never ends. Do not set data in an accessor or a sort function.')
   }
 
   /** The rows at places `from` to `to`, cut to the places that exist. Only these are created. */
   rows(stage: Stage, from = 0, to = Infinity): Array<Row<TData>> {
-    return this.#read((source) => {
+    return this.read((source) => {
       const rows: Array<Row<TData>> = []
       const start = Math.max(0, Math.trunc(from)), end = Math.min(Math.trunc(to), this.count(stage))
       if (!(start < end)) return rows
@@ -91,7 +115,7 @@ export class Pipeline<TData> {
   }
 
   model(stage: Stage): RowModel<TData> {
-    return this.#read((source) => {
+    return this.read((source) => {
       if (stage !== 'sorted') return source.model
       const order = this.#sorted()
       return order.sorts.length ? (order.model ??= rowModel(this.rows('sorted'), () => source.model)) : source.model
@@ -100,7 +124,7 @@ export class Pipeline<TData> {
 
   /** The rows on one page of the last stage. */
   page(cut: PaginationState): RowModel<TData> {
-    return this.#read((source) => {
+    return this.read((source) => {
       if (!this.count('sorted')) return this.model('sorted')
       const order = this.#sorted()
       if (this.#page?.cut === cut && this.#page.order === order) return this.#page.model
@@ -113,7 +137,7 @@ export class Pipeline<TData> {
 
   /** Where a row is in the last stage, or -1. */
   place(row: Row<TData>): number {
-    return this.#read((source) => {
+    return this.read((source) => {
       if (!source.has(row)) return -1
       const order = this.#sorted(), numbers = order.places ? undefined : this.#numbers('sorted', 0, this.count('sorted'))
       if (numbers) {
@@ -125,16 +149,18 @@ export class Pipeline<TData> {
     })
   }
 
-  changed(what: 'data' | 'columns'): void {
-    this.failed = false
-    if (what === 'data') {
-      this.release()
-      this.#data = this.#order = this.#page = undefined
-    } else if (!this.#order?.used) this.#order = undefined
+  dataChanged(): void {
+    this.#drop()
+    this.#data = this.#order = this.#page = undefined
   }
 
-  /** Gives up the engine's memory. The next read that needs the engine copies everything again. */
+  /** Gives up the engine's memory, once no read is using it. The next read that needs the engine copies everything again. */
   release(): void {
+    if (this.#reading) this.#releasing = true
+    else this.#drop()
+  }
+
+  #drop(): void {
     const copy = this.#copy
     this.#copy = undefined
     copy?.engine.drop()
@@ -146,29 +172,21 @@ export class Pipeline<TData> {
     const source = this.#rows, order = stage === 'sorted' ? this.#sorted() : undefined
     if (!order?.sorts.length) return this.#passing()?.subarray(from, to)
     const query = order.sorts.map(({ id, desc }) => `${id} ${desc ? 'descending' : 'ascending'}`).join(', ')
-    try {
-      // New data takes the engine table away, so the second try would sort the new rows for nothing.
-      const numbers = attempt(`sort by ${query}`, () => (source === this.#rows ? this.#sort(order).window('sorted', from, to - from) : new Uint32Array(0)))
-      this.failed = false
-      return numbers
-    } catch (error) {
-      this.failed = true
-      // The next read looks at the options again, because any of them may repair it.
-      this.#order = undefined
-      throw error
-    }
+    // New data takes the engine table away, so the second try would sort the new rows for nothing.
+    return attempt(`sort by ${query}`, () => (source === this.#rows ? this.#sort(order).window('sorted', from, to - from) : new Uint32Array(0)))
   }
 
   /** How the rows are to be sorted now. */
   #sorted(): Order<TData> {
     const { options, store } = this.#table, sorting = options.manualSorting ? unsorted : store.state.sorting, passing = this.#passing()
-    if (this.#order?.sorting === sorting && this.#order.passing === passing) return this.#order
-    const source = this.#rows, sorts: Array<Sort<TData>> = []
+    const old = this.#order
+    if (old?.sorting === sorting && old.passing === passing && (old.used || old.columns === this.#table.getAllColumns())) return old
+    const source = this.#rows, columns = this.#table.getAllColumns(), sorts: Array<Sort<TData>> = []
     if (this.count('filtered')) for (const { id, desc } of sorting) {
       const column = this.#table.getColumn(id)
       if (column?.getCanSort()) sorts.push({ id, desc, sortFn: column.getSortFn(), def: column.columnDef })
     }
-    const order = { sorting, passing, sorts, used: !sorts.length }
+    const order = { sorting, passing, columns, sorts, used: !sorts.length }
     // An accessor may have set new data while the sort functions were chosen.
     if (source === this.#rows) this.#order = order
     return order
