@@ -175,10 +175,16 @@ export function look(filter: Filter<any>, rows: number): void {
   }
 }
 
-/** Calls any function for one row and column. */
-export function ask<TData>(source: DataRows<TData>, filter: Filter<TData>, row: Row<TData>, index: number, { id, values }: FilterColumn): unknown {
-  const { fn, value } = filter, addMeta = (meta: unknown) => source.addMeta(filter, index, id, meta)
-  if (!isConstructed(fn)) return fn(row, id, value, addMeta)
-  const read = values?.next(index)
-  return fn.filter(fn.resolveDataValue ? fn.resolveDataValue(read) : read, value, row, id, addMeta)
+/** Calls any function for one row. Not in the loop over the rows, because V8 is quicker to optimize a function that is called often. */
+export function ask<TData>(source: DataRows<TData>, filter: Filter<TData>, row: Row<TData>, index: number): void {
+  const { fn, value, passing } = filter
+  for (const { id, values } of filter.columns) {
+    // One column of a global filter is enough, also one whose numbers were looked at before.
+    if (passing![index]) return
+    const addMeta = (meta: unknown) => source.addMeta(filter, index, id, meta)
+    if (isConstructed(fn)) {
+      const read = values?.next(index)
+      filter.note(index, fn.filter(fn.resolveDataValue ? fn.resolveDataValue(read) : read, value, row, id, addMeta))
+    } else filter.note(index, fn(row, id, value, addMeta))
+  }
 }

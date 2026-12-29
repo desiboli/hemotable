@@ -51,3 +51,13 @@ test('fewer rows than the current page starts at gives an empty page', () => {
   table.setOptions((old: any) => ({ ...old, data: numbered(5) }))
   expect([ids(table), table.getPageCount(), table.getCanPreviousPage()]).toEqual(['', 1, true])
 })
+test('rows that were not read before new column definitions are read by the new accessor, also next to a custom filter', () => {
+  const column = (accessorFn: any) => [{ id: 'x', accessorFn, filterFn, sortFn: 'basic' }], filterFn = () => true
+  const table = constructTable({ data: numbered(4), columns: column((r: any) => `old ${r.age}`), initialState: { columnFilters: [{ id: 'x', value: 1 }] } })
+  const { rows } = table.getRowModel(), read = () => rows.map((row: any) => row.getValue('x'))
+  expect(rows[1].getValue('x')).toBe('old 1')
+  table.setOptions((old: any) => ({ ...old, columns: column((r: any) => `new ${r.age}`) }))
+  expect(read()).toEqual(['new 0', 'old 1', 'new 2', 'new 3'])
+  table.setOptions((old: any) => ({ ...old, columns: [] }))
+  expect(read()).toEqual(['new 0', 'old 1', 'new 2', 'new 3'])
+})

@@ -19,6 +19,9 @@ class ReadColumns<TData> {
   /** The column definitions that `#now` reads with. */
   #columns: TableOptions<TData>['columns']
   readonly #now = new Map<string, ColumnValues>()
+  /** One of those, and its id. */
+  #near: ColumnValues | undefined
+  #nearId: string | undefined
   /** Read under earlier column definitions, and not asked for since. */
   readonly #before = new Map<string, ColumnValues>()
 
@@ -32,7 +35,13 @@ class ReadColumns<TData> {
   get(id: string): ColumnValues | undefined {
     // Asks the table, because the table does not know the rows of replaced data that somebody still holds.
     if (this.#columns !== this.#table.options.columns) this.#redefine()
-    return this.#now.get(id) ?? this.#find(id)
+    return (id === this.#nearId ? this.#near : this.#now.get(id)) ?? this.#find(id)
+  }
+  /** The same, and has the column at hand from then on, because a sort or filter function will ask for it with every row. */
+  near(id: string): ColumnValues | undefined {
+    this.#near = this.get(id)
+    this.#nearId = id
+    return this.#near
   }
 
   #find(id: string): ColumnValues | undefined {
@@ -47,6 +56,7 @@ class ReadColumns<TData> {
   #redefine(): void {
     for (const [id, values] of this.#now) this.#before.set(id, values)
     this.#now.clear()
+    this.#near = this.#nearId = undefined
     this.#columns = this.#table.options.columns
   }
 }
@@ -176,19 +186,19 @@ export class DataRows<TData> {
    * Undefined for a column that never had values. A column that is gone still returns what was read of it, so whether
    * there is such a column now is for `table.getColumn(columnId)?.accessorFn` to say.
    */
-  values(columnId: string): ColumnValues | undefined { return this.#values.get(columnId) }
+  values(columnId: string): ColumnValues | undefined { return this.#values.near(columnId) }
   /**
    * How much of these columns can be read now, or of all columns, whatever place they have. What user code said about the
    * rows is good for as long as this stays the same, because it may have read any of them.
    */
   reach(columns: ReadonlyArray<{ id: string }> = this.table.getAllFlatColumns()): Array<string> {
     return columns.flatMap(({ id }) => {
-      const reach = this.values(id)?.reach
+      const reach = this.#values.get(id)?.reach
       // To user code a column without values looks the same as none.
       return reach ? `${reach} ${id}` : []
     }).sort()
   }
-  value(columnId: string, row: number): unknown { return this.values(columnId)?.read(row) }
+  value(columnId: string, row: number): unknown { return this.#values.get(columnId)?.read(row) }
   uniqueValues(columnId: string, row: number): unknown { return this.#uniqueValues.get(columnId)?.read(row) }
 
   /** The pass whose results a row shows. */

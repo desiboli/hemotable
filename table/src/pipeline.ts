@@ -338,13 +338,8 @@ export class Pipeline<TData> {
         pass.row = index
         pass.step = 0
         for (const step of steps) {
-          const filter = filters[step]!
           source.advance(pass, step)
-          for (const column of filter.columns) {
-            // One column of a global filter is enough, also one whose numbers were looked at before.
-            if (filter.passing![index]) break
-            filter.note(index, ask(source, filter, row, index, column))
-          }
+          ask(source, filters[step]!, row, index)
         }
         source.advance(pass, filters.length)
       }

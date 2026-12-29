@@ -4,7 +4,7 @@ import type { Filter } from './features/filtering.ts'
 import type { DataRows } from './rows.ts'
 import { anything, engineSort, isConstructed } from './sortFns.ts'
 import { sameItems } from './state.ts'
-import type { ColumnDef, SortFn } from './types.ts'
+import type { ColumnDef, Row, SortFn } from './types.ts'
 import { ColumnValues } from './values.ts'
 
 /**
@@ -178,33 +178,32 @@ function sortKey({ desc, def: { sortUndefined, invertSorting } }: Sort<any>, slo
 
 /** Ranks made by calling the sort function, for what the engine cannot compare itself. */
 function compared<TData>(source: DataRows<TData>, values: ColumnValues, id: string, sortFn: SortFn<TData>, apart: boolean, passing: Uint32Array | undefined) {
-  const rows: Array<number> = [], missing: Array<number> = []
+  const rows: Array<Row<TData>> = [], missing: Array<number> = []
   for (let i = 0; i < (passing ?? source).length; i++) {
     const row = passing ? passing[i]! : i
     if (apart && values.read(row) === undefined) missing.push(row)
-    else rows.push(row)
+    else rows.push(source.row(row))
   }
-  const compare = comparison(source, values, id, sortFn), ranks = new Uint32Array(source.length)
+  const compare = comparison(values, source.length, id, sortFn), ranks = new Uint32Array(source.length)
   let distinct = 0
   rows.sort(compare)
   rows.forEach((row, i) => {
     if (!i || compare(rows[i - 1]!, row)) distinct++
-    ranks[row] = distinct - 1
+    ranks[row.index] = distinct - 1
   })
   for (const row of missing) ranks[row] = distinct
   return { ranks, distinct }
 }
 
-/** A sort function for row numbers. */
-function comparison<TData>(source: DataRows<TData>, values: ColumnValues, id: string, sortFn: SortFn<TData>): (a: number, b: number) => number {
-  if (!isConstructed(sortFn)) return (a, b) => sortFn(source.row(a), source.row(b), id)
-  const { resolveDataValue } = sortFn, resolved: Array<unknown> = new Array(source.length)
-  const read = (row: number): unknown => {
+function comparison<TData>(values: ColumnValues, count: number, id: string, sortFn: SortFn<TData>): (a: Row<TData>, b: Row<TData>) => number {
+  if (!isConstructed(sortFn)) return (a, b) => sortFn(a, b, id)
+  const { resolveDataValue } = sortFn, resolved: Array<unknown> = new Array(count)
+  const read = ({ index: row }: Row<TData>): unknown => {
     if (!resolveDataValue) return values.read(row)
     const value = resolved[row] ?? resolveDataValue(values.read(row))
     // `sort` may use up an object, such as a list that it shifts, so it gets a new one each time.
     if (typeof value !== 'object' && typeof value !== 'function') resolved[row] = value
     return value
   }
-  return (a, b) => sortFn.sort(read(a), read(b), source.row(a), source.row(b), id)
+  return (a, b) => sortFn.sort(read(a), read(b), a, b, id)
 }

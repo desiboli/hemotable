@@ -125,3 +125,73 @@ test('all stops at the last row, and does not call an accessor', () => {
 test('first is the first value that is there', () => {
   for (const [list, expected] of [[[undefined, null, 0, 'a'], 0], [['', 1], ''], [[null, undefined], undefined], [[], undefined]] as Array<[Array<unknown>, unknown]>) for (const values of both(...list)) expect(values.first()).toBe(expected)
 })
+/** 300 values of several kinds, their column read in both ways, and the rows whose value was read, in that order. */
+const long = (read: (row: number) => void = () => {}) => [false, true].map((byKey) => {
+  const list = Array.from({ length: 300 }, (_, row) => (row % 7 < 5 ? [row, `text ${row}`, undefined, null, new Date(row)][row % 7] : row)), rows: Array<number> = []
+  const records = list.map((v, row) => ({ get v() { rows.push(row); read(row); return v } }))
+  return { list, rows, values: new ColumnValues(300, (row) => records[row]!.v, byKey ? { records, key: 'v' } : undefined) }
+})
+const every = Array.from({ length: 300 }, (_, row) => row)
+test('rows read in order, then from all over, then all of them, are each read once', () => {
+  for (const { list, rows, values } of long()) {
+    for (const row of [...every.slice(0, 100), 250, 7, 101, 100, 102, 103, 299, 104]) expect(values.read(row)).toBe(list[row])
+    expect(rows).toEqual([...every.slice(0, 100), 250, 101, 100, 102, 103, 299, 104])
+    expect(every.map((row) => values.next(row))).toEqual(list)
+    expect(values.kinds()).toBe(number | string | date | none | missing)
+    expect(every.map((row) => values.read(row))).toEqual(list)
+    expect(rows.toSorted((a, b) => a - b)).toEqual(every)
+  }
+})
+test('a pair of rows is read once, whichever comes first, as when a sort compares neighbors', () => {
+  for (const { list, rows, values } of long()) {
+    for (const row of every.slice(1)) expect([values.read(row), values.read(row - 1)]).toEqual([list[row], list[row - 1]])
+    expect(rows).toEqual([1, 0, ...every.slice(2)])
+    expect(every.map((row) => values.read(row))).toEqual(list)
+    expect([values.missing()!.indexOf(1), values.missing()!.lastIndexOf(1), rows.length]).toEqual([list.indexOf(undefined), list.lastIndexOf(undefined), 300])
+  }
+})
+test('an accessor that throws halfway is asked again for that row only', () => {
+  let broken = true
+  for (const how of ['read', 'kinds'] as const) for (const { list, rows, values } of long((row) => { if (broken && row === 150) throw new Error('bad row') })) {
+    broken = true
+    expect(() => { for (const row of every) values.read(row) }).toThrow('bad row')
+    expect(() => values.kinds()).toThrow('bad row')
+    expect([values.read(151), values.read(149)]).toEqual([list[151], list[149]])
+    broken = false
+    if (how === 'kinds') values.kinds()
+    expect(every.map((row) => values.read(row))).toEqual(list)
+    expect(rows).toEqual([...every.slice(0, 151), 150, 151, 150, ...every.slice(152)])
+  }
+})
+test('an accessor may read other rows of its column, or all of them, while rows are read in order', () => {
+  for (const [others, reads] of [[(row: number) => [row + 1], 300], [(row: number) => (row > 100 ? [100, 3] : [299]), 300], [() => undefined, 301]] as Array<[(row: number) => Array<number> | undefined, number]>) {
+    const read: Array<number> = []
+    let isInside = false
+    const values: ColumnValues = new ColumnValues(300, (row) => {
+      read.push(row)
+      if (isInside || row % 50 !== 20) return `text ${row}`
+      isInside = true
+      const rows = others(row)
+      if (rows) for (const other of rows) values.read(other)
+      else values.kinds()
+      isInside = false
+      return `text ${row}`
+    })
+    expect(every.map((row) => values.read(row))).toEqual(every.map((row) => `text ${row}`))
+    expect([values.kinds(), read.length]).toEqual([string, reads])
+  }
+})
+test('an accessor that reads its own row leaves the value that it returned last', () => {
+  for (const before of [0, 5]) {
+    let depth = 0
+    const values: ColumnValues = new ColumnValues(9, (row) => { if (row !== 5 || depth) return 'inner'; depth++; values.read(row); return 'outer' })
+    for (let row = 0; row < before; row++) values.read(row)
+    expect([values.read(5), values.read(5), values.all() ?? values.kinds(), values.read(5)]).toEqual(['outer', 'outer', string, 'outer'])
+  }
+})
+test('reading a value again does not count as more once nobody can read the rest', () => {
+  const values = of('a', 'b', 'c', 'd')
+  for (const row of [0, 2, 1]) values.read(row)
+  values.follow(undefined)
+  expect([values.reach, values.read(2), values.read(3), values.read(0), values.reach]).toEqual([3, 'c', undefined, 'a', 3])
+})

@@ -21,7 +21,9 @@ export class ColumnValues {
   readonly #rows: number
   #read: Read | undefined
   #keyed: Keyed | undefined
-  /** Values of single rows. A map, because writing far apart in an array is slow, and a sorted page reads rows from all over. */
+  /** The values of the first rows, as long as they are read one after the other. */
+  #first: Array<unknown> = []
+  /** Values of other single rows. A map, because writing far apart in an array is slow, and a sorted page reads rows from all over. */
   readonly #kept = new Map<number, unknown>()
   /** No row from here on is in `#kept`. */
   #keptTo = 0
@@ -43,25 +45,35 @@ export class ColumnValues {
   }
 
   /** True if every row can be read. If not, how many were, so that a change shows. */
-  get reach(): number | true { return !!this.#read || this.#done === this.#rows || this.#done + this.#kept.size }
+  get reach(): number | true { return !!this.#read || this.#done === this.#rows || this.#done + this.#first.length + this.#kept.size }
 
   /** Reads a row at most once. */
   read(row: number): unknown {
     if (row < this.#done) return (this.#list ?? this.#numbers!)[row]
-    const kept = this.#kept.get(row)
-    if (kept !== undefined || !this.#read || this.#kept.has(row)) return kept
-    const value = this.#read(row)
-    this.#kept.set(row, value)
-    this.#keptTo = Math.max(this.#keptTo, row + 1)
-    if (this.#isKept) this.#isKept[row] = 1
+    const first = this.#first
+    if (row < first.length) return first[row]
+    const isKept = row < this.#keptTo && this.#kept.has(row)
+    if (!isKept && !this.#read) return undefined
+    const value = isKept ? this.#kept.get(row) : this.#read!(row)
+    // Its accessor may have read rows as well, also this one.
+    if (row <= first.length) {
+      first[row] = value
+      if (isKept) this.#kept.delete(row)
+    } else if (!isKept) {
+      this.#kept.set(row, value)
+      this.#keptTo = Math.max(this.#keptTo, row + 1)
+      if (this.#isKept) this.#isKept[row] = 1
+    }
     return value
   }
+  /** Whether a row was read alone. */
+  #has(row: number): boolean { return row < this.#first.length || (row < this.#keptTo && this.#kept.has(row)) }
 
   /** The same for a loop over every row from the first. What it notes on the way saves the methods below another loop. */
   next(row: number): unknown {
     if (row !== this.#done || !this.#read) return this.read(row)
-    const keyed = this.#keyed, isKept = row < this.#keptTo && this.#kept.has(row)
-    return this.#note(row, isKept ? this.#kept.get(row) : keyed ? keyed.records[row][keyed.key] : this.#read(row))
+    const keyed = this.#keyed
+    return this.#note(row, this.#has(row) ? this.read(row) : keyed ? keyed.records[row][keyed.key] : this.#read(row))
   }
 
   /** The first value that is not `null` or `undefined`. */
@@ -132,12 +144,14 @@ export class ColumnValues {
       else this.#readNumbers(keyed!, stop)
     }
     if (this.#done < this.#rows) return
+    this.#first = []
     this.#kept.clear()
     this.#isKept = undefined
   }
 
   /** The first row from `#done` on that is in `#kept`, or `to`. */
   #nextKept(to: number): number {
+    if (this.#done < this.#first.length) return this.#done
     if (this.#done >= this.#keptTo) return to
     if (!this.#isKept) {
       this.#isKept = new Uint8Array(this.#rows)
