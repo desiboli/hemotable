@@ -1,0 +1,51 @@
+/// Probe: can one engine box keep many tables alive between wasm calls, and what does a trap leave behind?
+namespace probes
+
+struct Table { live: bool, columns: Vec<Vec<f64>> }
+struct Engine { tables: Vec<Table> }
+
+@export("pb_open")
+pub fn pb_open() -> u64 { std.hot.box_new<Engine>(Engine { tables: [] }) }
+
+@export("pb_close")
+pub fn pb_close(engine: u64) -> bool { std.hot.try_box_drop<Engine>(engine) }
+
+/// Reuses a dropped table's place, so ids stay small.
+@export("pb_table_new")
+pub fn pb_table_new(engine: u64) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return -1 }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    for i: u64 in 0..e.tables.len() {
+        if !e.tables[i].live { e.tables[i].live = true; return i.to_i32() }
+    }
+    e.tables.push(Table { live: true, columns: [] })
+    (e.tables.len() - 1).to_i32()
+}
+
+@export("pb_table_drop")
+pub fn pb_table_drop(engine: u64, table: u32) -> bool {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return false }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    e.tables[table.to_u64()] = Table { live: false, columns: [] }
+    true
+}
+
+@export("pb_column_add")
+pub fn pb_column_add(engine: u64, table: u32, vals: [f64]) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return -1 }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    let col = Vec.with_capacity<f64>(vals.len)
+    for i: u64 in 0..vals.len { col.push(vals[i]) }
+    e.tables[table.to_u64()].columns.push(move col)
+    (e.tables[table.to_u64()].columns.len() - 1).to_i32()
+}
+
+/// One value, so the call itself is what gets measured. An out-of-range row traps.
+@export("pb_get")
+pub fn pb_get(engine: u64, table: u32, column: u32, row: u32) -> f64 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return -1.0 }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    e.tables[table.to_u64()].columns[column.to_u64()][row.to_u64()]
+}
+
+pub fn root() -> u32 { 0x5042u32 }

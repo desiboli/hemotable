@@ -1,0 +1,13 @@
+132 checks against plain JS, 0 different
+--- 100000 rows
+first sort, number, 50 rows   engine 3.20 ms   spike 2.77 ms
+first sort, text, 50 rows     engine 12.45 ms   spike 10.19 ms
+flip direction                engine 0.46 ms   spike 0.41 ms
+one keystroke, sorted         engine 1.10 ms   spike (search only) 0.91 ms
+copy text: ASCII 5.10 ms   non-English, in batches 16.50 ms
+--- 1000000 rows
+first sort, number, 50 rows   engine 29.45 ms   spike 23.35 ms
+first sort, text, 50 rows     engine 169.77 ms   spike 158.96 ms
+flip direction                engine 5.06 ms   spike 4.59 ms
+one keystroke, sorted         engine 12.30 ms   spike (search only) 9.07 ms
+memory 60 MB

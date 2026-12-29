@@ -1,0 +1,4 @@
+520 comparisons with TanStack 9.3.8, 0 different
+400 non-English sorts compared with TanStack 9.3.8, 0 different
+without the emoji repair:
+400 non-English sorts compared with TanStack 9.3.8, 282 different

@@ -1,0 +1,7 @@
+Package {
+    name: "hemospike"
+    src: "src"
+    entry: "hemospike.root"
+    caps: []
+    ffi: Ffi { symbols: ["ht_*"] }
+}

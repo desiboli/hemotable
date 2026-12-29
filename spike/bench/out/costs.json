@@ -1,0 +1,152 @@
+{
+ "chromium": "161.0.8219.4",
+ "rows": [
+  {
+   "name": "scan in JS: status === active",
+   "ms": 0.18125000099341074,
+   "min": 0.15666666626930237,
+   "max": 0.20291666686534882,
+   "value": 25146
+  },
+  {
+   "name": "scan in JS: score > 5000",
+   "ms": 1.9849999994039536,
+   "min": 1.852500006556511,
+   "max": 2.594999998807907,
+   "value": 50132
+  },
+  {
+   "name": "scan in JS: name includes smi, any case",
+   "ms": 4.675000011920929,
+   "min": 4.575000017881393,
+   "max": 5.110000014305115,
+   "value": 16758
+  },
+  {
+   "name": "copy a number column",
+   "ms": 1.2475000023841858,
+   "min": 1.1425000131130219,
+   "max": 1.6275000125169754,
+   "value": 2023.1
+  },
+  {
+   "name": "copy a text column to Blood (name)",
+   "ms": 1.7899999916553497,
+   "min": 1.604999989271164,
+   "max": 1.875,
+   "value": 1919198
+  },
+  {
+   "name": "code a column with 4 values (status)",
+   "ms": 1.1949999928474426,
+   "min": 1.1499999910593033,
+   "max": 1.2224999964237213,
+   "value": 4
+  },
+  {
+   "name": "code a column with 43,000 values (code)",
+   "ms": 3.7849999964237213,
+   "min": 3.5750000178813934,
+   "max": 4.180000007152557,
+   "value": 43285
+  },
+  {
+   "name": "copy + lower-case + find smi in Blood",
+   "ms": 3.185000002384186,
+   "min": 3.0350000262260437,
+   "max": 3.369999974966049,
+   "value": 16758
+  },
+  {
+   "name": "order a number column in Blood, copy included",
+   "ms": 2.5850000083446503,
+   "min": 2.435000002384186,
+   "max": 2.740000009536743,
+   "value": 63012
+  },
+  {
+   "name": "make 25,000 row objects",
+   "ms": 0.07772727310657501,
+   "min": 0.07204545424743132,
+   "max": 0.08227272738109935,
+   "value": 25000
+  },
+  {
+   "name": "make 100,000 row objects",
+   "ms": 0.322857141494751,
+   "min": 0.30428571360451834,
+   "max": 0.4628571399620601,
+   "value": 100000
+  },
+  {
+   "name": "make 50 rows of 8 cells and read them",
+   "ms": 0.0037244897918636295,
+   "min": 0.0036054421511907426,
+   "max": 0.0039965986462136786,
+   "value": 400
+  },
+  {
+   "name": "sum score by team in JS from data",
+   "ms": 1.8125,
+   "min": 1.7650000005960464,
+   "max": 1.842500001192093,
+   "value": 12458367.299999997
+  },
+  {
+   "name": "number range over a column already copied, in JS",
+   "ms": 0.18208333353201547,
+   "min": 0.14916666597127914,
+   "max": 0.2095833346247673,
+   "value": 60013
+  },
+  {
+   "name": "number range from the data, in JS",
+   "ms": 1.9249999970197678,
+   "min": 1.7150000035762787,
+   "max": 2.115000009536743,
+   "value": 60013
+  },
+  {
+   "name": "copy name, lower-cased in Blood (ASCII only)",
+   "ms": 2.2350000143051147,
+   "min": 2.0850000083446503,
+   "max": 2.3050000071525574,
+   "value": 1919198
+  },
+  {
+   "name": "copy name, each value lower-cased in JS",
+   "ms": 4.5799999833106995,
+   "min": 4.379999995231628,
+   "max": 6.064999997615814,
+   "value": 1919198
+  },
+  {
+   "name": "order name in Blood, lower-cased in Blood",
+   "ms": 7.534999996423721,
+   "min": 7.365000009536743,
+   "max": 8.26000002026558,
+   "value": 99869
+  },
+  {
+   "name": "order name in Blood, each value lower-cased in JS",
+   "ms": 9.924999982118607,
+   "min": 9.689999997615814,
+   "max": 10.439999997615814,
+   "value": 99869
+  },
+  {
+   "name": "encode a non-English column, each value lower-cased in JS",
+   "ms": 19.794999986886978,
+   "min": 18.984999984502792,
+   "max": 22.689999997615814,
+   "value": 2000169
+  },
+  {
+   "name": "find smi in text already in Blood",
+   "ms": 0.8533333341280619,
+   "min": 0.776666671037674,
+   "max": 0.9349999924500784,
+   "value": 16758
+  }
+ ]
+}

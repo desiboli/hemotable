@@ -1,0 +1,6 @@
+Package {
+    name: "probes"
+    src: "src"
+    entry: "probes.root"
+    ffi: Ffi { symbols: ["pb_*"] }
+}

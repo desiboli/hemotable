@@ -1,0 +1,7 @@
+Package {
+    name: "probetext"
+    src: "src"
+    entry: "probetext.root"
+    caps: []
+    ffi: Ffi { symbols: ["ht_*"] }
+}

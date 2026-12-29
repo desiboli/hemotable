@@ -1,0 +1,45 @@
+namespace hemospike
+
+priv fn pack(words: [str], mut bytes: Vec<u8>, mut ends: Vec<u32>) {
+    ends.push(0u32)
+    for w in words {
+        let b: [u8] = w
+        for i: u64 in 0..b.len { bytes.push(b[i]) }
+        ends.push(bytes.len().to_u32())
+    }
+    for _ in 0u64..8 { bytes.push(0u8) }
+}
+
+test "numbers: ties keep row order, -0 equals 0, NaN is last" {
+    let v: [f64; 6] = [2.0, 0.0 / 0.0, 0.0, -1.5, -0.0, 2.0]
+    let perm = Vec.filled(6u64, 0u32)
+    let rank = Vec.filled(6u64, 0u32)
+    assert order_f64(v, mut perm, mut rank) == 4u32
+    assert perm == [3u32, 2u32, 4u32, 0u32, 5u32, 1u32]
+}
+
+test "natural order puts Item-2 before item-10" {
+    let bytes: Vec<u8> = []
+    let ends: Vec<u32> = []
+    pack(["item-10", "Item-2", "7", "", "item-02"], mut bytes, mut ends)
+    let perm = Vec.filled(5u64, 0u32)
+    let rank = Vec.filled(5u64, 0u32)
+    let _ = order_text(bytes, ends, 3u32, mut perm, mut rank)
+    assert perm == [3u32, 1u32, 4u32, 0u32, 2u32]
+}
+
+test "a search hit cannot span two rows" {
+    let bytes: Vec<u8> = []
+    let ends: Vec<u32> = []
+    pack(["as", "mith", "smith", "", "a smile"], mut bytes, mut ends)
+    let rows = Vec.filled(5u64, 0u32)
+    let needle: [u8] = "smi"
+    assert find_rows(bytes, ends, needle, mut rows) == 2u32
+    assert rows[0] == 2u32 && rows[1] == 4u32
+}
+
+test "ordering an empty table by three columns is fine" {
+    let none: Vec<u32> = []
+    let perm: Vec<u32> = []
+    assert order_ranks(none, [0u32, 0u32, 0u32], [0u32, 1u32, 0u32], mut perm) == 0u32
+}

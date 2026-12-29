@@ -1,0 +1,3 @@
+10000 rows: make all 0.04 ms, then read one value from each 0.09 ms
+100000 rows: make all 0.75 ms, then read one value from each 4.16 ms
+1000000 rows: make all 1.28 ms, then read one value from each 32.66 ms

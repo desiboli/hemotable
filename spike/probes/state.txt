@@ -1,0 +1,11 @@
+imports 0
+handle bigint true
+5,000 live tables, all readable: true
+memory after 100 opens 3072 KB after 20,100 3072 KB
+one stateful call 136 ns
+one stateful call 135 ns
+one stateful call 135 ns
+trap: RuntimeError - unreachable
+same engine after the trap reads -1 (-1 = box is lost)
+new engine in the same instance reads 7
+new instance reads 7 after 0.09 ms
