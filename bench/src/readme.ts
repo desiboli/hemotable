@@ -11,7 +11,7 @@ import { firstPage } from './scenarios/shared.ts'
 import { bold, changesOf, count, faster, isNearlyLost, isSwapped, largest, LEAST, lost, named, nameOf, nearlyLost, percent, results, sizeOf, slower, spread, judge, table, tally, verdictOf, wentFirst, whoTakes } from './summary.ts'
 import { step1 } from './step1.ts'
 import { onePage, saved, scenariosOf, withLists, withoutSaved, withRows } from './variants.ts'
-import type { Contender, Row } from './run-hemotable.ts'
+import type { Contender, Row } from './run-ours.ts'
 import type { Scenario } from './types.ts'
 
 interface About { startedAt: string; finishedAt?: string; machine: string; cores?: number; system: string; chromium: string; tanstack: string; table: string }
@@ -19,7 +19,7 @@ interface Rows extends About { rows: Array<Row> }
 interface Cold extends About { pages: number; rows: Array<Omit<ColdRow, 'again'> & Partial<Pick<ColdRow, 'again'>>> }
 interface Kept extends About { rows: Array<{ id: string; size: number; role: Contender | 'spike'; load: number; asIs: Array<number>; kept: Array<number> }> }
 interface Gate extends About { size: number; limit: number; passed: boolean; tasks: Array<{ id: string; load: Array<number>; ratio: number; same: boolean; spike: Array<unknown> }> }
-interface Size { table: string; tanstack: string; bytes: { hemotable: number; tanstack: Record<string, number> } }
+interface Size { table: string; tanstack: string; bytes: { ours: number; tanstack: Record<string, number> } }
 
 const all = (values: ReadonlyArray<number>) => spread(median(values), Math.min(...values), Math.max(...values))
 const range = (values: ReadonlyArray<number>) => `${Math.min(...values).toFixed(2)} to ${Math.max(...values).toFixed(2)}`
@@ -58,7 +58,7 @@ export function page(folder: string): string {
     return [...found][0]
   }
   const everyRow = [scenarios, lists, pages, rows, fresh].flatMap(({ rows }) => rows), differed = everyRow.filter(({ same }) => !same)
-  const top = largest(scenarios.rows), samples = everyRow.flatMap((row) => [judge(row).tanstack.samples, judge(row).hemotable.samples])
+  const top = largest(scenarios.rows), samples = everyRow.flatMap((row) => [judge(row).tanstack.samples, judge(row).ours.samples])
   const large = [["TanStack's scenarios", scenarios], ['With both lists read', lists], ['Page tasks', pages], ['Page tasks with all rows read', rows], ['Without saved work', fresh]] as const
   const unswapped = large.filter(([, { rows }]) => !isSwapped(rows))
   const loads = [...everyRow, ...cold.rows, ...kept.rows].map(({ load }) => load)
@@ -71,8 +71,8 @@ export function page(folder: string): string {
   const who = (rows: ReadonlyArray<Row>, name: string) => whoTakes(judge(rows.find((row) => nameOf(row) === name)!).ratios)
   const sizeIn = (rows: ReadonlyArray<Row>, name: string) => sizeOf(rows.find((row) => nameOf(row) === name)!)
   const colds = cold.rows.map((row) => {
-    const passes = [row, ...(row.again ? [row.again] : [])], ratios = passes.map(({ tanstack, hemotable }) => median(tanstack) / median(hemotable))
-    const changes = (['tanstack', 'hemotable'] as const).map((who) => passes.slice(1).map((again) => percent(Math.abs(median(again[who]) / median(row[who]) - 1))).join())
+    const passes = [row, ...(row.again ? [row.again] : [])], ratios = passes.map(({ tanstack, ours }) => median(tanstack) / median(ours))
+    const changes = (['tanstack', 'ours'] as const).map((who) => passes.slice(1).map((again) => percent(Math.abs(median(again[who]) / median(row[who]) - 1))).join())
     return { row, ratios, verdict: verdictOf(ratios), changes }
   })
   const namedColds = (some: typeof colds) => some.map(({ row, ratios }) => `${number(row.size)} rows (${ratios.map((ratio) => slower(1 / ratio)).join(' and ')})`).join(', ') || 'none'
@@ -89,7 +89,7 @@ export function page(folder: string): string {
   const rival = 'Sort, filter and paginate', rivalBytes = size.bytes.tanstack[rival]
   if (!rivalBytes) throw new Error(`size.json has no size for "${rival}"`)
   const headline = (what: string, [won, noise, less]: Array<number>) => [what, String(won), String(noise), bold(String(less), !!less)]
-  const run = (what: string, file: Rows) => [what, `\`${file.table}\``, time(file), range(file.rows.map(({ load }) => load)), changesOf(file.rows, 'tanstack'), changesOf(file.rows, 'hemotable'), `${wentFirst(file.rows).join(' and ')} of ${file.rows.length}. At the largest size ${wentFirst(largest(file.rows)).join(' and ')} of ${largest(file.rows).length}`]
+  const run = (what: string, file: Rows) => [what, `\`${file.table}\``, time(file), range(file.rows.map(({ load }) => load)), changesOf(file.rows, 'tanstack'), changesOf(file.rows, 'ours'), `${wentFirst(file.rows).join(' and ')} of ${file.rows.length}. At the largest size ${wentFirst(largest(file.rows)).join(' and ')} of ${largest(file.rows).length}`]
   const cases = [...new Set(kept.rows.map(({ id, size }) => `${id} ${size}`))].map((key) => kept.rows.filter(({ id, size }) => key === `${id} ${size}`))
   const effect = (row?: Kept['rows'][number]) => (row ? `${median(row.asIs).toFixed(3)} → ${median(row.kept).toFixed(3)} (${(median(row.asIs) / median(row.kept)).toFixed(2)})` : '')
   const keptMissing = keptCases.filter(([id, size]) => !kept.rows.some((row) => row.id === id && row.size === size))
@@ -142,7 +142,7 @@ ${table(['Table on this page', 'Our table', 'Started (UTC)', 'Load', "TanStack's
   ])}
 
 - **Load.** The load average was ${range(loads)} during these measurements, on ${only('cores')} cores. Each row in the files has its own.
-- **TanStack's harness.** The scenarios, the TanStack driver, warm-up, sampling and output hashing are TanStack's own and unchanged. [Our driver](../../src/drivers/hemotable.ts) is one call. The page tasks ([\`pages.ts\`](../../src/scenarios/pages.ts)), the stricter variants ([\`variants.ts\`](../../src/variants.ts)) and the runner that opens the pages and takes the turns ([\`run-hemotable.ts\`](../../src/run-hemotable.ts)) are ours.
+- **TanStack's harness.** The scenarios, the TanStack driver, warm-up, sampling and output hashing are TanStack's own and unchanged. [Our driver](../../src/drivers/ours.ts) is one call. The page tasks ([\`pages.ts\`](../../src/scenarios/pages.ts)), the stricter variants ([\`variants.ts\`](../../src/variants.ts)) and the runner that opens the pages and takes the turns ([\`run-ours.ts\`](../../src/run-ours.ts)) are ours.
 - **Same conditions.** Both run in the same browser, on the same data, each case in a new page.
 - **Turns.** They take turns going first, and in the second pass the other one goes first.${unswapped.length ? ` **Not yet in these tables: ${unswapped.map(([what]) => what).join(', ')}.** There the same one went first in both passes, and the last column shows how often it was ours.` : ''}
 - **Times** are the median of ${Math.min(...samples)} to ${Math.max(...samples)} samples in milliseconds, with the smallest and largest sample behind it. Every run uses a new table, and a sample of a short case is the average of several runs.
@@ -207,7 +207,7 @@ ${results(fresh.rows, undefined, ['With saved work', plain])}
 Our table compiles and starts its engine the first time a page sorts or searches. That is part of the first \`page-open\` a visitor sees, but **the tables above do not show it**, because the harness warms up first. So it was measured on its own, in ${cold.pages} new pages per contender, size and pass, one run each, without a warm-up. The table is opened, sorted by name, and its first page is read.
 
 ${table(['Rows', 'TanStack, ms', 'Ours, ms', "The engine's start alone, ms", 'TanStack ÷ ours', 'Again', 'Second pass differed, TanStack / ours', 'Faster'], colds.map(({ row, ratios, changes, verdict }) =>
-    [number(row.size), all(row.tanstack), all(row.hemotable), all(row.engine), faster(ratios[0]!), ...(ratios.length > 1 ? [faster(ratios[1]!), changes.join(' / ')] : ['not measured', '']), bold(verdict, verdict !== 'ours')]))}
+    [number(row.size), all(row.tanstack), all(row.ours), all(row.engine), faster(ratios[0]!), ...(ratios.length > 1 ? [faster(ratios[1]!), changes.join(' / ')] : ['not measured', '']), bold(verdict, verdict !== 'ours')]))}
 
 - **The engine's start** is part of our time at every size, so it weighs most in small tables. By the ${percent(LEAST)} rule, we were ${coldsLost.length ? `slower at ${coldsLost.length} of these ${colds.length} sizes: we took ${howMuchSlower}` : 'not slower than TanStack at any of these sizes'}.
 - The start was timed in pages of its own, so it is not an exact part of the time next to it. Downloading and parsing the script is in none of these numbers.
@@ -219,7 +219,7 @@ The harness forces a garbage collection before each sample. If no table is alive
 An app has a table on screen, so it should not see this. TanStack's harness was not changed for it, and **all results above include it**. In each cell: as measured → with one used table kept alive (how many times as long the first took). Medians of ${kept.rows[0]!.asIs.length} pages each, in ms.
 
 ${table(['Scenario', 'Size', 'TanStack', 'Ours', 'Spike', 'TanStack ÷ ours'], cases.map((rows) => {
-    const [tanstack, ours, spike] = (['tanstack', 'hemotable', 'spike'] as const).map((role) => rows.find((row) => row.role === role))
+    const [tanstack, ours, spike] = (['tanstack', 'ours', 'spike'] as const).map((role) => rows.find((row) => row.role === role))
     return [`\`${rows[0]!.id}\``, number(rows[0]!.size), effect(tanstack), effect(ours), effect(spike), (['asIs', 'kept'] as const).map((way) => faster(median(tanstack![way]) / median(ours![way]))).join(' → ')]
   }))}
 ${keptMissing.length ? `\nNot measured yet: ${keptMissing.map(([id, size]) => `\`${id}\` at ${number(size)}`).join(', ')}.\n` : ''}
@@ -237,9 +237,9 @@ ${table(['Run', 'Started (UTC)', 'Machine', 'Our table', 'Load', ...tasks.map((i
 
 Minified and compressed with Brotli, dependencies included, both measured the same way ([\`size.ts\`](../../src/size.ts)). An app downloads nearly all of ours, whatever it uses, but of TanStack only what it imports.
 
-${table(['', 'Bytes'], [[`Ours, \`${size.table}\``, number(size.bytes.hemotable)], ...Object.entries(size.bytes.tanstack).map(([what, bytes]) => [`TanStack: ${what.toLowerCase()}`, number(bytes)])])}
+${table(['', 'Bytes'], [[`Ours, \`${size.table}\``, number(size.bytes.ours)], ...Object.entries(size.bytes.tanstack).map(([what, bytes]) => [`TanStack: ${what.toLowerCase()}`, number(bytes)])])}
 
-- **Compare ours with "${rival.toLowerCase()}".** That part comes closest to what step 1 covers. Ours is **${slower(size.bytes.hemotable / rivalBytes)} times as large**.
+- **Compare ours with "${rival.toLowerCase()}".** That part comes closest to what step 1 covers. Ours is **${slower(size.bytes.ours / rivalBytes)} times as large**.
 - **That part of TanStack does more** than sort, filter and paginate. Its core has headers, header groups and footer groups, nested rows (\`getSubRows\`), \`getRowsInDisplayOrder\`, the option \`mergeOptions\`, and state in atoms that can be watched one by one. Ours has none of these. Ours has the search over all columns, which that part leaves out.
 - **"Everything" has far more in it:** besides headers and the rest of the core, it has grouping, aggregation, facets, expanding, row selection, cell selection and spanning, row pinning, and column visibility, order, pinning, sizing and resizing. Ours has none of these yet, and it will grow as they are added.
 

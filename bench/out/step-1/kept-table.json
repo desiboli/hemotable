@@ -26,7 +26,7 @@
   {
    "id": "page-open",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 5.09,
    "asIs": [
     11.615000009536743,
@@ -74,7 +74,7 @@
   {
    "id": "page-sort-number",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 5.7,
    "asIs": [
     2.8899999856948853,
@@ -122,7 +122,7 @@
   {
    "id": "page-sort-text",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 5.8,
    "asIs": [
     10.915000006556511,
@@ -170,7 +170,7 @@
   {
    "id": "page-flip",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 5.36,
    "asIs": [
     0.27937500178813934,
@@ -218,7 +218,7 @@
   {
    "id": "page-filter",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 5.31,
    "asIs": [
     9.705000013113022,
@@ -266,7 +266,7 @@
   {
    "id": "page-open",
    "size": 1000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 4.89,
    "asIs": [
     0.27468750067055225,
@@ -298,7 +298,7 @@
   {
    "id": "core-flat",
    "size": 1000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 5.22,
    "asIs": [
     0.019320388297432836,
@@ -330,7 +330,7 @@
   {
    "id": "filter-equals",
    "size": 1000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 4.56,
    "asIs": [
     0.03072580647084021,
@@ -362,7 +362,7 @@
   {
    "id": "filter-custom",
    "size": 1000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 4.52,
    "asIs": [
     0.12843750044703484,
@@ -394,7 +394,7 @@
   {
    "id": "sort-custom",
    "size": 1000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 4.23,
    "asIs": [
     0.47249999940395354,
@@ -426,7 +426,7 @@
   {
    "id": "many-tables",
    "size": 100,
-   "role": "hemotable",
+   "role": "ours",
    "load": 3.74,
    "asIs": [
     4.314999997615814,
@@ -458,7 +458,7 @@
   {
    "id": "read-values",
    "size": 200000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 3.32,
    "asIs": [
     14.094999998807907,
@@ -490,7 +490,7 @@
   {
    "id": "filter-global",
    "size": 200000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 3.48,
    "asIs": [
     42.50999999046326,
@@ -522,7 +522,7 @@
   {
    "id": "sort-custom",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 3.1,
    "asIs": [
     47.66999998688698,
@@ -554,7 +554,7 @@
   {
    "id": "filter-custom",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 3,
    "asIs": [
     9.049999982118607,
@@ -586,7 +586,7 @@
   {
    "id": "filter-includesString",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 3.48,
    "asIs": [
     7.084999993443489,
@@ -618,7 +618,7 @@
   {
    "id": "filter-includesStringSensitive",
    "size": 100000,
-   "role": "hemotable",
+   "role": "ours",
    "load": 3.36,
    "asIs": [
     7.057500004768372,

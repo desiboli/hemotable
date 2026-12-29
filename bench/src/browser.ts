@@ -30,9 +30,9 @@ import { install } from './page.ts'
 import { createTable } from './drivers/v9.ts'
 ${variants}
 install(lib, createTable, 9)`,
-  hemotable: `import * as lib from '../../table/src/index.ts'
+  ours: `import * as lib from '../../table/src/index.ts'
 import { install } from './page.ts'
-import { createTable } from './drivers/hemotable.ts'
+import { createTable } from './drivers/ours.ts'
 ${variants}
 install(lib, createTable, 9)`,
   // As in spike/bench/src/run-blood.ts.

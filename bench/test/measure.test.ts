@@ -31,7 +31,7 @@ if (name === breaks) how === 'signal' ? process.kill(process.pid, 'SIGKILL') : p
 await new Promise((resolve) => setTimeout(resolve, 5))
 `
 const steps = {
-  ...Object.fromEntries(['gate', 'run-hemotable', 'cold-start', 'kept-table', 'size'].map((name) => [`${name}.ts`, step])),
+  ...Object.fromEntries(['gate', 'run-ours', 'cold-start', 'kept-table', 'size'].map((name) => [`${name}.ts`, step])),
   'readme.ts': `import { writeFileSync } from 'node:fs'
 if (process.env.BREAKS === 'readme') process.exit(1)
 writeFileSync(process.argv[2] + '/README.md', 'the page')`,
@@ -78,8 +78,8 @@ const runner = {
   'variants.ts': 'export const withLists = [], withRows = [], withoutSaved = []',
 }
 
-test('a file of run-hemotable says that it is finished only when it is', (t) => {
-  const measured = (DIES = '') => run(t, 'run-hemotable.ts', runner, (out) => ['step1', 'own', path.join(out, 'rows.json')], { DIES })
+test('a file of run-ours says that it is finished only when it is', (t) => {
+  const measured = (DIES = '') => run(t, 'run-ours.ts', runner, (out) => ['step1', 'own', path.join(out, 'rows.json')], { DIES })
   const whole = JSON.parse(measured().read('rows.json')), half = JSON.parse(measured('6').read('rows.json'))
   assert.deepEqual([whole.rows.length, half.rows.length], [2, 1])
   assert.ok(whole.finishedAt)
@@ -91,7 +91,7 @@ test('the cold start is measured in two passes, and each contender goes first eq
   const { said, read, status } = run(t, 'cold-start.ts', { 'browser.ts': browser }, (out) => [path.join(out, 'cold.json')])
   assert.equal(status, 0, said)
   const { pages, rows } = JSON.parse(read('cold.json'))
-  for (const row of rows) for (const pass of [row, row.again]) for (const role of ['tanstack', 'hemotable', 'engine']) assert.equal(pass[role].length, pages)
-  const first = said.match(/<(tanstack|hemotable)>/g)!.filter((_, i) => i % 2 === 0)
+  for (const row of rows) for (const pass of [row, row.again]) for (const role of ['tanstack', 'ours', 'engine']) assert.equal(pass[role].length, pages)
+  const first = said.match(/<(tanstack|ours)>/g)!.filter((_, i) => i % 2 === 0)
   assert.equal(first.filter((role) => role === '<tanstack>').length, first.length / 2)
 })

@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import * as tanstack from 'table-v9-latest'
 import * as store from 'table-v9-latest/store-reactivity-bindings'
 import { memoryBytes, stop } from '../../table/src/engine/instance.ts'
-import * as hemotable from '../../table/src/index.ts'
-import { createTable } from '../src/drivers/hemotable.ts'
+import * as ours from '../../table/src/index.ts'
+import { createTable } from '../src/drivers/ours.ts'
 import { createTable as createTanstack } from '../src/drivers/v9.ts'
 import { fingerprint } from '../src/fingerprint.ts'
 import { scenarios } from '../src/scenarios/index.ts'
@@ -13,7 +13,7 @@ import { step1 } from '../src/step1.ts'
 import { onePage, saved, withLists, withoutSaved, withRows } from '../src/variants.ts'
 import type { Driver, Lib, Scenario } from '../src/types.ts'
 
-const contenders: Array<[Driver, Lib]> = [[createTanstack, { ...tanstack, ...store }], [createTable, hemotable]]
+const contenders: Array<[Driver, Lib]> = [[createTanstack, { ...tanstack, ...store }], [createTable, ours]]
 const open = (scenario: Scenario, [driver, lib]: [Driver, Lib], create = (config: any) => driver(lib, config)) =>
   scenario.setup({ size: Math.min(500, scenario.sizes.at(-1)!), major: 9, lib, create })
 const original = (id: string) => scenarios.find((scenario) => scenario.id === id.split('+')[0])!
@@ -44,7 +44,7 @@ test('both lists of every model are read while the clock runs, and none before',
           const model = get.call(table)
           if (isTimed) asked.add(model)
           return new Proxy(model, { get: (target, key) => {
-            if (key === 'rowsById' || key === 'flatRows') { if (isTimed) read[key].add(target); else if (lib === hemotable) early.push(key) }
+            if (key === 'rowsById' || key === 'flatRows') { if (isTimed) read[key].add(target); else if (lib === ours) early.push(key) }
             return target[key]
           } })
         }
@@ -105,7 +105,7 @@ test('the scenarios labelled as reading one page are those in which we do not ma
   const found = [...step1, ...pageScenarios.map(({ id }) => id)].filter((id) => {
     let table: any
     const made = new Set<unknown>()
-    const { prepare, run } = original(id).setup({ size: 1_000, major: 9, lib: hemotable, create: (config) => (table = createTable(hemotable, { ...config, options: { ...config.options, getRowId: (row: unknown, i: number) => { made.add(row); return String(i) } } })) })
+    const { prepare, run } = original(id).setup({ size: 1_000, major: 9, lib: ours, create: (config) => (table = createTable(ours, { ...config, options: { ...config.options, getRowId: (row: unknown, i: number) => { made.add(row); return String(i) } } })) })
     void run(prepare())
     return !table.options.data.every((row: unknown) => made.has(row))
   })

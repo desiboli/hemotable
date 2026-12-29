@@ -3,7 +3,7 @@
  "table": "1285b96",
  "tanstack": "9.3.8",
  "bytes": {
-  "hemotable": 37021,
+  "ours": 37021,
   "tanstack": {
    "Core table only": 6627,
    "Sort, filter and paginate": 13301,

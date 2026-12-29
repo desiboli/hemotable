@@ -8,11 +8,11 @@ import type { Timing } from './browser.ts'
 const LIMIT = 1.2
 const ROUNDS = 5
 const size = 100_000
-const contenders = ['spike', 'hemotable'] as const
+const contenders = ['spike', 'ours'] as const
 
 const { about, measure, close } = await openBrowser(contenders)
 const tasks = ['page-open', 'page-sort-number', 'page-sort-text', 'page-flip', 'page-filter'].map((id) => ({
-  id, spike: [] as Array<Timing>, hemotable: [] as Array<Timing>, load: [] as Array<number>, ratio: NaN, same: false,
+  id, spike: [] as Array<Timing>, ours: [] as Array<Timing>, load: [] as Array<number>, ratio: NaN, same: false,
 }))
 // One round of all tasks after the other, so that a busy moment does not hit all five runs of one task.
 for (let round = 0; round < ROUNDS; round++) for (const [i, task] of tasks.entries()) {
@@ -27,10 +27,10 @@ await close()
 
 const text = (times: Array<Timing>) => `${median(times.map(({ ms }) => ms)).toFixed(3)} ms (${times.map(({ ms }) => ms.toFixed(2)).join(' ')})`
 for (const task of tasks) {
-  task.ratio = median(task.hemotable.map(({ ms }) => ms)) / median(task.spike.map(({ ms }) => ms))
-  task.same = new Set([...task.spike, ...task.hemotable].map(({ hash }) => hash)).size === 1
+  task.ratio = median(task.ours.map(({ ms }) => ms)) / median(task.spike.map(({ ms }) => ms))
+  task.same = new Set([...task.spike, ...task.ours].map(({ hash }) => hash)).size === 1
   const verdict = !task.same ? 'OUTPUT DIFFERS' : task.ratio > LIMIT ? 'TOO SLOW' : 'ok'
-  console.log(`${task.id.padEnd(17)} ${task.ratio.toFixed(3)} | spike ${text(task.spike)} | hemotable ${text(task.hemotable)} | ${verdict}`)
+  console.log(`${task.id.padEnd(17)} ${task.ratio.toFixed(3)} | spike ${text(task.spike)} | ours ${text(task.ours)} | ${verdict}`)
 }
 const passed = tasks.every(({ same, ratio }) => same && ratio <= LIMIT)
 const loads = tasks.flatMap((task) => task.load)

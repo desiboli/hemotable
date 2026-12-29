@@ -6,7 +6,7 @@ import { inTurn, load, median, openBrowser } from './browser.ts'
 import type { Role } from './browser.ts'
 
 const ROUNDS = 3
-const both: Array<Role> = ['tanstack', 'hemotable']
+const both: Array<Role> = ['tanstack', 'ours']
 export const cases: Array<[id: string, size: number, roles: Array<Role>]> = [
   // The tasks of the gate, so the spike is there as well.
   ...['page-open', 'page-sort-number', 'page-sort-text', 'page-flip', 'page-filter'].map((id): [string, number, Array<Role>] => [id, 100_000, [...both, 'spike']]),
@@ -22,7 +22,7 @@ export const cases: Array<[id: string, size: number, roles: Array<Role>]> = [
 if (import.meta.main) {
   const [out] = process.argv.slice(2)
   if (!out) throw new Error('Usage: node src/kept-table.ts <out.json>')
-  const { about, measure, close } = await openBrowser(['tanstack', 'hemotable', 'spike']), rows: Array<unknown> = []
+  const { about, measure, close } = await openBrowser(['tanstack', 'ours', 'spike']), rows: Array<unknown> = []
   for (const [id, size, roles] of cases) for (const role of roles) {
     const times = { asIs: [] as Array<number>, kept: [] as Array<number> }, before = load()
     for (let round = 0; round < ROUNDS; round++) for (const way of inTurn(['asIs', 'kept'] as const, round)) {

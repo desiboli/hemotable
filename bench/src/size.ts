@@ -12,14 +12,14 @@ const LIMIT = 40_000
 const bundle = await rolldown({ input: path.resolve(import.meta.dirname, '../../table/src/index.ts'), transform: { define: { 'process.env.NODE_ENV': '"production"' } } })
 const { output } = await bundle.generate({ format: 'esm', minify: true })
 await bundle.close()
-const newest = getVersions()[2], sizes = { startedAt: new Date().toISOString(), table: tableVersion(), tanstack: newest.label.slice(1), bytes: { hemotable: brotliCompressSync(output[0].code).length, tanstack: await measureBundleSizes(newest) } }
+const newest = getVersions()[2], sizes = { startedAt: new Date().toISOString(), table: tableVersion(), tanstack: newest.label.slice(1), bytes: { ours: brotliCompressSync(output[0].code).length, tanstack: await measureBundleSizes(newest) } }
 console.log(sizes)
 const [out] = process.argv.slice(2)
 if (out) {
   mkdirSync(path.dirname(out), { recursive: true })
   writeFileSync(out, JSON.stringify(sizes, null, 1))
 }
-if (sizes.bytes.hemotable > LIMIT) {
-  console.error(`Our table is ${sizes.bytes.hemotable} bytes, and may be at most ${LIMIT}.`)
+if (sizes.bytes.ours > LIMIT) {
+  console.error(`Our table is ${sizes.bytes.ours} bytes, and may be at most ${LIMIT}.`)
   process.exitCode = 1
 }

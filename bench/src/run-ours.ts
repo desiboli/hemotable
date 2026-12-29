@@ -1,5 +1,5 @@
 // TanStack Table and our table on the same scenarios, twice each.
-// Usage: node src/run-hemotable.ts <ids|step1|lists|rows|fresh> <sizes|own> <out.json>    (lists, rows and fresh are in variants.ts)
+// Usage: node src/run-ours.ts <ids|step1|lists|rows|fresh> <sizes|own> <out.json>    (lists, rows and fresh are in variants.ts)
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { inTurn, load, openBrowser } from './browser.ts'
@@ -8,7 +8,7 @@ import { step1 } from './step1.ts'
 import { withLists, withoutSaved, withRows } from './variants.ts'
 import type { Failure, Timing } from './browser.ts'
 
-export const contenders = ['tanstack', 'hemotable'] as const
+export const contenders = ['tanstack', 'ours'] as const
 export type Contender = (typeof contenders)[number]
 /** In a file, the contender that went first is also the first one in the row, and in `again`. */
 export interface Row extends Record<Contender, Timing | Failure> {
@@ -26,7 +26,7 @@ export interface Row extends Record<Contender, Timing | Failure> {
 
 if (import.meta.main) {
   const [ids, sizes, out] = process.argv.slice(2)
-  if (!ids || !sizes || !out) throw new Error('Usage: node src/run-hemotable.ts <ids|step1|lists|rows|fresh> <sizes|own> <out.json>')
+  if (!ids || !sizes || !out) throw new Error('Usage: node src/run-ours.ts <ids|step1|lists|rows|fresh> <sizes|own> <out.json>')
   const all = [...scenarios, ...withLists, ...withRows, ...withoutSaved], idsOf = (some: typeof all) => some.map(({ id }) => id)
   const groups: Record<string, ReadonlyArray<string>> = { step1, lists: idsOf(withLists), rows: idsOf(withRows), fresh: idsOf(withoutSaved) }
   const chosen = (groups[ids] ?? ids.split(',')).map((id) => {

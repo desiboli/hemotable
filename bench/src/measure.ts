@@ -11,11 +11,11 @@ if (!folder) throw new Error('Usage: node src/measure.ts <folder> [steps]')
 const pages = pageScenarios.map(({ id }) => id).join(',')
 const steps: ReadonlyArray<[step: string, script: string, args: ReadonlyArray<string>]> = [
   ['gate', 'gate', []],
-  ['pages', 'run-hemotable', [pages, 'own']],
-  ['rows', 'run-hemotable', ['rows', 'own']],
-  ['scenarios', 'run-hemotable', ['step1', 'own']],
-  ['lists', 'run-hemotable', ['lists', 'own']],
-  ['fresh', 'run-hemotable', ['fresh', 'own']],
+  ['pages', 'run-ours', [pages, 'own']],
+  ['rows', 'run-ours', ['rows', 'own']],
+  ['scenarios', 'run-ours', ['step1', 'own']],
+  ['lists', 'run-ours', ['lists', 'own']],
+  ['fresh', 'run-ours', ['fresh', 'own']],
   ['cold-start', 'cold-start', []],
   ['kept-table', 'kept-table', []],
   // Once more at another time.

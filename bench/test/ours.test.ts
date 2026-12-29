@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as tanstack from 'table-v9-latest'
 import * as store from 'table-v9-latest/store-reactivity-bindings'
-import * as hemotable from '../../table/src/index.ts'
-import { createTable } from '../src/drivers/hemotable.ts'
+import * as lib from '../../table/src/index.ts'
+import { createTable } from '../src/drivers/ours.ts'
 import { createTable as createTanstack } from '../src/drivers/v9.ts'
 import { fingerprint } from '../src/fingerprint.ts'
 import { scenarios } from '../src/scenarios/index.ts'
@@ -22,7 +22,7 @@ for (const id of step1) {
     const scenario = scenarios.find((item) => item.id === id)
     assert.ok(scenario, 'there is no such scenario')
     const theirs = fingerprint(await runScenario(scenario, createTanstack, { ...tanstack, ...store }))
-    const ours = fingerprint(await runScenario(scenario, createTable, hemotable))
+    const ours = fingerprint(await runScenario(scenario, createTable, lib))
     assert.equal(ours, theirs)
     assert.notEqual(ours, fingerprint([]), 'the output is empty')
   })

@@ -32,9 +32,9 @@ const about = { startedAt: '2026-01-01T10:00:00.000Z', finishedAt: '2026-01-01T1
 const time = (ms: number) => ({ ms, min: ms, max: ms, samples: 5, hash: 1 })
 /** TanStack takes twice as long as we do, everywhere. */
 const rowsOf = (all: ReadonlyArray<Scenario>) => all.flatMap(({ id, title, unit, sizes }) => sizes.map((size) => (
-  { id, title, unit, size, load: 2, tanstack: time(2), hemotable: time(1), again: { hemotable: time(1), tanstack: time(2) }, same: true })))
-const gate = () => ({ ...about, size: 100_000, limit: 1.2, passed: true, tasks: ['page-open', 'page-flip'].map((id) => ({ id, load: [2], ratio: 1, spike: [1], hemotable: [1], same: true })) })
-const colds = () => [100, 1_000, 10_000, 100_000].map((size) => ({ size, load: 2, tanstack: [2], hemotable: [1], engine: [1], again: { tanstack: [2], hemotable: [1], engine: [1] } }))
+  { id, title, unit, size, load: 2, tanstack: time(2), ours: time(1), again: { ours: time(1), tanstack: time(2) }, same: true })))
+const gate = () => ({ ...about, size: 100_000, limit: 1.2, passed: true, tasks: ['page-open', 'page-flip'].map((id) => ({ id, load: [2], ratio: 1, spike: [1], ours: [1], same: true })) })
+const colds = () => [100, 1_000, 10_000, 100_000].map((size) => ({ size, load: 2, tanstack: [2], ours: [1], engine: [1], again: { tanstack: [2], ours: [1], engine: [1] } }))
 const made = (): Record<string, any> => ({
   'scenarios.json': { ...about, rows: rowsOf(step1.map((id) => scenarios.find((scenario) => scenario.id === id)!)) },
   'lists.json': { ...about, rows: rowsOf(withLists) },
@@ -42,9 +42,9 @@ const made = (): Record<string, any> => ({
   'rows.json': { ...about, rows: rowsOf(withRows) },
   'fresh.json': { ...about, rows: rowsOf(withoutSaved) },
   'cold-start.json': { ...about, pages: 1, rows: colds() },
-  'kept-table.json': { ...about, rows: (['tanstack', 'hemotable'] as const).map((role) => ({ id: 'core-flat', size: 1_000, role, load: 2, asIs: [2], kept: [1] })) },
+  'kept-table.json': { ...about, rows: (['tanstack', 'ours'] as const).map((role) => ({ id: 'core-flat', size: 1_000, role, load: 2, asIs: [2], kept: [1] })) },
   'gate-1.json': gate(),
-  'size.json': { startedAt: about.startedAt, table: 'aaa', tanstack: '9.3.8', bytes: { hemotable: 3_000, tanstack: { 'Core table only': 500, 'Sort, filter and paginate': 1_000, Everything: 2_000 } } },
+  'size.json': { startedAt: about.startedAt, table: 'aaa', tanstack: '9.3.8', bytes: { ours: 3_000, tanstack: { 'Core table only': 500, 'Sort, filter and paginate': 1_000, Everything: 2_000 } } },
 })
 /** The page about these files with something changed. */
 function pageOf(change: (files: Record<string, any>) => void = () => {}): string {
@@ -58,8 +58,8 @@ function pageOf(change: (files: Record<string, any>) => void = () => {}): string
 /** Gives a case of a file these times of ours, one for each pass. TanStack takes 2. */
 function set({ rows }: any, id: string, first: number, second = first): void {
   const row = rows.findLast((each: any) => each.id === id)
-  row.hemotable = time(first)
-  row.again.hemotable = time(second)
+  row.ours = time(first)
+  row.again.ours = time(second)
 }
 const line = (text: string, start: string) => text.split('\n').find((each) => each.startsWith(start)) ?? assert.fail(`No line starts with ${start}`)
 
@@ -110,7 +110,7 @@ test('the page tasks with all rows read have their own count, table and losses',
 })
 
 test('the page also gives growing-log at its smallest size', () => {
-  const text = pageOf((files) => { const row = files['scenarios.json'].rows.find((each: any) => each.id === 'growing-log'); row.hemotable = time(1.6); row.again.hemotable = time(1.25) })
+  const text = pageOf((files) => { const row = files['scenarios.json'].rows.find((each: any) => each.id === 'growing-log'); row.ours = time(1.6); row.again.ours = time(1.25) })
   assert.match(line(text, '- **`growing-log`'), / At 100 rows at start, TanStack takes 1\.25 and 1\.60 times as long as we do\./)
 })
 
@@ -152,7 +152,7 @@ test('the page says at which sizes the first table of a page is slower', () => {
   const start = "- **The engine's start"
   assert.match(line(pageOf(), start), / By the 10% rule, we were not slower than TanStack at any of these sizes\.$/)
   assert.doesNotMatch(pageOf(), /Small tables lose/)
-  const slow = (...some: Array<number>) => pageOf((files) => { for (const i of some) { const row = files['cold-start.json'].rows[i]; row.hemotable = [3]; row.again.hemotable = [4] } })
+  const slow = (...some: Array<number>) => pageOf((files) => { for (const i of some) { const row = files['cold-start.json'].rows[i]; row.ours = [3]; row.again.ours = [4] } })
   const text = slow(0)
   assert.match(line(text, start), / By the 10% rule, we were slower at 1 of these 4 sizes: we took 1\.50 and 2\.00 times as long as TanStack at 100 rows\.$/)
   assert.match(line(slow(0, 1, 2), start), / at 3 of these 4 sizes: we took 1\.50 and 2\.00 times as long as TanStack at 100 rows, 1\.50 and 2\.00 times at 1,000 rows, and 1\.50 and 2\.00 times at 10,000 rows\.$/)
@@ -160,7 +160,7 @@ test('the page says at which sizes the first table of a page is slower', () => {
 })
 
 test('both passes of the cold start count, by the same rule as elsewhere', () => {
-  const slowOnce = ({ 'cold-start.json': { rows } }: Record<string, any>) => { rows[1].hemotable = [3] }
+  const slowOnce = ({ 'cold-start.json': { rows } }: Record<string, any>) => { rows[1].ours = [3] }
   const text = pageOf(slowOnce)
   assert.match(line(text, '| The first table of a new page'), /\| 3 \| 1 \| 0 \|/)
   assert.match(text, /in only one of the passes[^#]*\*\*In the first table of a new page:\*\* 1,000 rows \(1\.50 and 0\.50\)/)
@@ -179,7 +179,7 @@ test('the page gives the load, and no reason for it', () => {
 
 test('the download size is compared with what comes closest, and the page names what ours lacks', () => {
   assert.match(pageOf(), /\*\*3\.00 times as large\*\*/)
-  const text = pageOf((files) => { files['size.json'].bytes.hemotable = 900 })
+  const text = pageOf((files) => { files['size.json'].bytes.ours = 900 })
   assert.match(text, /\*\*0\.90 times as large\*\*/)
   assert.doesNotMatch(text, /We lose here|the same features/)
   assert.match(line(text, '- **That part of TanStack does more**'), /headers.*nested rows.*`getRowsInDisplayOrder`.*`mergeOptions`.*atoms/)

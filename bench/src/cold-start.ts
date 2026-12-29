@@ -8,7 +8,7 @@ import type { Role } from './browser.ts'
 
 const PAGES = 25
 export const sizes = [100, 1_000, 10_000, 100_000]
-const roles = ['tanstack', 'hemotable', 'engine'] as const satisfies ReadonlyArray<Role>
+const roles = ['tanstack', 'ours', 'engine'] as const satisfies ReadonlyArray<Role>
 export type Times = Record<(typeof roles)[number], Array<number>>
 /** `again` is the second pass, with the order turned round. */
 export interface ColdRow extends Times { size: number; load: number; again: Times }
@@ -18,7 +18,7 @@ if (import.meta.main) {
   if (!out) throw new Error('Usage: node src/cold-start.ts <out.json>')
   const { about, first, close } = await openBrowser(roles), rows: Array<ColdRow> = []
   async function pass(size: number, turned: boolean): Promise<Times> {
-    const times: Times = { tanstack: [], hemotable: [], engine: [] }
+    const times: Times = { tanstack: [], ours: [], engine: [] }
     for (let page = 0; page < PAGES; page++) for (const role of turned ? inTurn(roles, page).toReversed() : inTurn(roles, page)) {
       const ms = await first(role, 'page-open', size)
       if (typeof ms !== 'number') throw new Error(`${role} failed at ${size}: ${ms.error}`)
