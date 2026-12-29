@@ -6,6 +6,11 @@ case "${1-}" in ''|--check) ;; *) echo "Usage: sh toolchain/build-engine.sh [--c
 cd "$(dirname "$0")/.."
 . toolchain/env.sh
 committed=table/src/engine/wasm.ts
+if [ "${1-}" != --check ]; then
+  clang=$("$WASM_CC" -dumpversion)
+  [ "$(printf '23.1.8\n%s\n' "${clang%%[!0-9.]*}" | sort -V | head -n 1)" = 23.1.8 ] ||
+    { echo "Not writing $committed: $WASM_CC is Clang $clang, and 23.1.8 or later is required. Run: brew install llvm" >&2; exit 1; }
+fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 (cd engine && BLOOD_CC="$WASM_CC" blood build hemotable.root -o "$tmp/engine.wasm" --cdylib --target wasm32-unknown-unknown --opt s --lto full)

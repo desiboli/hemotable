@@ -26,23 +26,37 @@ pub fn new_table(rows: u32) -> Table {
     Table { live: true, rows, ranks: [], texts: [], marks: [], passing: [], passes: [], filtered: false, order: [], ordered_by: [], sorted: false, shown: [] }
 }
 
+/// Moves the UTF-8 lead bytes of U+E000 to U+FFFF above those of the astral planes, so that byte order
+/// equals UTF-16 order. Text and needle both go through it.
+@inline
+@overflow(wrap)
+priv fn raise_lead(c: u8) -> u8 { if c == 0xeeu8 || c == 0xefu8 { c + 10u8 } else { c } }
+
 /// One pass per job over plain slices, so that each loop can use SIMD.
 @overflow(wrap)
-priv fn copy_bytes(from: [u8], mut to: [u8], fold: bool, raise: bool) {
+priv fn copy_bytes(from: [u8], mut to: [u8], fold: bool) {
     let n = from.len
     if to.len != n { return }
-    if fold { for i: u64 in 0..n { to[i] = lower(from[i]) } }
-    else if raise { for i: u64 in 0..n { let c = from[i]; to[i] = if c == 0xeeu8 || c == 0xefu8 { c + 10u8 } else { c } } }
-    else { for i: u64 in 0..n { to[i] = from[i] } }
+    if fold { for i: u64 in 0..n { to[i] = raise_lead(lower(from[i])) } }
+    else { for i: u64 in 0..n { to[i] = raise_lead(from[i]) } }
+}
+
+/// Whether `ends` starts at 0 and never decreases.
+@overflow(wrap)
+priv fn ascending(ends: [u32]) -> bool {
+    let down = 0u32
+    for i: u64 in 1..ends.len { down = down | (if ends[i] < ends[i - 1] { 1u32 } else { 0u32 }) }
+    ends[0] == 0u32 && down == 0u32
 }
 
 /// Copies a text column. `flags` 1 lower-cases ASCII, 2 says `ends` counts UTF-16 units and not bytes.
 @overflow(wrap)
 pub fn set_text(mut t: Table, slot: u32, bytes: [u8], ends: [u32], flags: u32) -> i32 {
     let n = t.rows.to_u64()
-    if ends.len != n + 1 { return BAD_LENGTH }
+    if ends.len != n + 1 || !ascending(ends) { return BAD_LENGTH }
+    if (flags & 2u32) == 0u32 && ends[n].to_u64() > bytes.len { return BAD_LENGTH }
     let own = Vec.filled(bytes.len + 8, 0u8)
-    copy_bytes(bytes, mut own[0..bytes.len], (flags & 1u32) != 0u32, (flags & 2u32) != 0u32)
+    copy_bytes(bytes, mut own[0..bytes.len], (flags & 1u32) != 0u32)
     let to = Vec.filled(n + 1, 0u32)
     if (flags & 2u32) == 0u32 { for i: u64 in 0..n + 1 { to[i] = ends[i] } }
     else {
@@ -50,10 +64,12 @@ pub fn set_text(mut t: Table, slot: u32, bytes: [u8], ends: [u32], flags: u32) -
         let at: u64 = 0
         for r: u64 in 0..n + 1 {
             while units < ends[r] {
+                if at >= bytes.len { return BAD_LENGTH }
                 let c = bytes[at]
                 units += if c >= 0xf0u8 { 2u32 } else { 1u32 }
                 at += if c < 0x80u8 { 1 } else if c < 0xe0u8 { 2 } else if c < 0xf0u8 { 3 } else { 4 }
             }
+            if at > bytes.len { return BAD_LENGTH }
             to[r] = at.to_u32()
         }
     }
@@ -143,7 +159,7 @@ pub fn mark_find(mut t: Table, mark: u32, text: u32, needle: [u8], join: u32) ->
     if text.to_u64() >= t.texts.len() || t.texts[text.to_u64()].ends.len() != n + 1 { return NOT_FOUND }
     let hits = Vec.filled(n, 0u32)
     let raised = Vec.with_capacity<u8>(needle.len)
-    for i: u64 in 0..needle.len { let c = needle[i]; raised.push(if c == 0xeeu8 || c == 0xefu8 { c + 10u8 } else { c }) }
+    for i: u64 in 0..needle.len { raised.push(raise_lead(needle[i])) }
     let found = find_rows(t.texts[text.to_u64()].bytes, t.texts[text.to_u64()].ends, raised, mut hits).to_u64()
     while t.marks.len() <= mark.to_u64() { t.marks.push([]) }
     if join == 0u32 || t.marks[mark.to_u64()].len() != n { t.marks[mark.to_u64()] = Vec.filled(n, 0u8) }
@@ -154,12 +170,14 @@ pub fn mark_find(mut t: Table, mark: u32, text: u32, needle: [u8], join: u32) ->
 @overflow(wrap)
 pub fn filter(mut t: Table, marks: [u32]) -> i32 {
     let n = t.rows.to_u64()
+    for m: u64 in 0..marks.len {
+        if marks[m].to_u64() >= t.marks.len() || t.marks[marks[m].to_u64()].len() != n { return NOT_FOUND }
+    }
     t.filtered = marks.len > 0
     t.passing.clear()
     if !t.filtered { return t.rows.to_i32() }
     let passes = Vec.filled(n, 1u8)
     for m: u64 in 0..marks.len {
-        if marks[m].to_u64() >= t.marks.len() || t.marks[marks[m].to_u64()].len() != n { return NOT_FOUND }
         for i: u64 in 0..n { passes[i] = passes[i] & t.marks[marks[m].to_u64()][i] }
     }
     for i: u64 in 0..n { if passes[i] != 0u8 { t.passing.push(i.to_u32()) } }
@@ -171,12 +189,15 @@ pub fn filter(mut t: Table, marks: [u32]) -> i32 {
 @overflow(wrap)
 pub fn sort(mut t: Table, slots: [u32], flags: [u32]) -> i32 {
     let n = t.rows.to_u64()
+    if flags.len != slots.len { return BAD_LENGTH }
+    for c: u64 in 0..slots.len {
+        if slots[c].to_u64() >= t.ranks.len() || t.ranks[slots[c].to_u64()].rank.len() != n { return NOT_FOUND }
+    }
     t.shown.clear()
     t.sorted = slots.len > 0
     if !t.sorted { return (if t.filtered { t.passing.len().to_u32() } else { t.rows }).to_i32() }
     let same = t.ordered_by.len() == slots.len * 2
     for c: u64 in 0..slots.len {
-        if slots[c].to_u64() >= t.ranks.len() || t.ranks[slots[c].to_u64()].rank.len() != n { return NOT_FOUND }
         if same { same = t.ordered_by[c * 2] == slots[c] && t.ordered_by[c * 2 + 1] == flags[c] }
     }
     if !same {

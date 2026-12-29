@@ -1,4 +1,4 @@
-/// Throwaway spike: order and search kernels for table columns.
+/// Ordering kernels: stable radix sorts that turn a column of numbers or text into ranks.
 ///
 /// Every text column reaches the sorter as bytes whose plain byte order IS the wanted order, so there
 /// is one sorter. `ends` holds n+1 offsets, and `bytes` has 8 spare bytes after the last string.

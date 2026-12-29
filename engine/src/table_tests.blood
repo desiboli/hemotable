@@ -96,3 +96,69 @@ test "an empty table sorts and filters" {
     assert filter(mut t, [0u32]) == 0
     assert sort(mut t, [0u32], [1u32]) == 0
 }
+
+test "a sort with too few or too many flags is refused" {
+    let t = new_table(3u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 1.0, 2.0], []) == 3
+    assert rank_numbers(mut t, 1u32, [1.0, 2.0, 3.0], []) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert sort(mut t, [0u32, 1u32], [0u32]) == BAD_LENGTH
+    assert sort(mut t, [0u32], []) == BAD_LENGTH
+    assert sort(mut t, [], [0u32]) == BAD_LENGTH
+    assert rows(t, 1u32) == [1u32, 2u32, 0u32]
+}
+
+test "a refused filter leaves the earlier filter and order in place" {
+    let t = new_table(4u32)
+    assert rank_numbers(mut t, 0u32, [4.0, 3.0, 2.0, 1.0], []) == 4
+    assert filter(mut t, [7u32]) == NOT_FOUND
+    assert rows(t, 0u32) == [0u32, 1u32, 2u32, 3u32]
+    assert mark_set(mut t, 0u32, [1u8, 0u8, 1u8, 1u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert filter(mut t, [0u32, 7u32]) == NOT_FOUND
+    assert rows(t, 0u32) == [0u32, 2u32, 3u32]
+    assert rows(t, 1u32) == [3u32, 2u32, 0u32]
+    assert sort(mut t, [0u32], [1u32]) == 3
+    assert rows(t, 1u32) == [0u32, 2u32, 3u32]
+}
+
+test "a refused sort leaves the earlier order in place" {
+    let t = new_table(4u32)
+    assert rank_numbers(mut t, 0u32, [4.0, 3.0, 2.0, 1.0], []) == 4
+    assert sort(mut t, [7u32], [0u32]) == NOT_FOUND
+    assert rows(t, 1u32) == [0u32, 1u32, 2u32, 3u32]
+    assert mark_set(mut t, 0u32, [1u8, 0u8, 1u8, 1u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert sort(mut t, [0u32, 7u32], [0u32, 0u32]) == NOT_FOUND
+    assert rows(t, 1u32) == [3u32, 2u32, 0u32]
+}
+
+test "characters from U+E000 are found however the text was copied" {
+    let t = new_table(2u32)
+    let bytes: [u8] = "x！y"
+    let needle: [u8] = "！"
+    for flags: u32 in 0u32..4u32 {
+        let ends = if (flags & 2u32) == 0u32 { [0u32, 1u32, 5u32] } else { [0u32, 1u32, 3u32] }
+        assert set_text(mut t, 0u32, bytes, ends, flags) == 0
+        assert mark_find(mut t, 0u32, 0u32, needle, 0u32) == 1
+        assert filter(mut t, [0u32]) == 1
+        assert rows(t, 0u32) == [1u32]
+    }
+}
+
+test "ends that are not offsets into the bytes are refused" {
+    let t = new_table(2u32)
+    let bytes: [u8] = "abcd"
+    let needle: [u8] = "c"
+    assert set_text(mut t, 0u32, bytes, [0u32, 2u32, 4u32], 0u32) == 0
+    for flags: u32 in 0u32..4u32 {
+        assert set_text(mut t, 0u32, bytes, [1u32, 2u32, 4u32], flags) == BAD_LENGTH
+        assert set_text(mut t, 0u32, bytes, [0u32, 3u32, 2u32], flags) == BAD_LENGTH
+        assert set_text(mut t, 0u32, bytes, [0u32, 2u32, 5u32], flags) == BAD_LENGTH
+    }
+    let cut: [u8] = [97u8, 0xc3u8]
+    assert set_text(mut t, 0u32, cut, [0u32, 1u32, 2u32], 2u32) == BAD_LENGTH
+    assert mark_find(mut t, 0u32, 0u32, needle, 0u32) == 1
+}
