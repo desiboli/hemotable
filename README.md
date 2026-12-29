@@ -1,10 +1,21 @@
 # Blood table (working name: hemotable)
 
-A rebuild of [TanStack Table](https://tanstack.com/table/latest) with its data engine in [Blood](https://blood-lang.org/). Status: the design is approved and the plan for step 1 is written. The real table has not been built yet.
+A rebuild of [TanStack Table](https://tanstack.com/table/latest) with its data engine in [Blood](https://blood-lang.org/), compiled to WebAssembly.
 
-- [The design](docs/superpowers/specs/2026-12-29-blood-table-design.md)
-- [The build plan for step 1](docs/superpowers/plans/2026-12-29-blood-table-step-1.md): open, sort, filter, search and page
-- [The measurements behind it](spike/README.md): a throwaway engine, compared and timed against TanStack 9.3.8
+**Status: step 1 of 5 is built.** A table opens, sorts, filters, searches and pages with TanStack 9.3.8's answers. Grouping, nested rows, selection, column features, headers and React are not there yet. Nothing is published, and the project has no license of its own yet.
+
+- [How to use it, and how it differs from TanStack](table/README.md)
+- [How fast it is, with the cases that we lose](bench/out/step-1/README.md)
+- [The design](docs/superpowers/specs/2026-12-29-blood-table-design.md) and [the plan for step 1](docs/superpowers/plans/2026-12-29-blood-table-step-1.md)
+
+| Folder | What is in it |
+|---|---|
+| `table/` | The npm package in TypeScript, with the compiled engine in `src/engine/wasm.ts` |
+| `engine/` | The engine in Blood, and its native tests |
+| `bench/` | TanStack's benchmarks run on both libraries, our own page tasks, and the results |
+| `toolchain/` | Fetches the pinned compiler, builds the engine and embeds it |
+| `spike/` | The prototype behind the design. The speed gate still measures against it |
+| `docs/` | The design and the plan |
 
 ## Setup
 
@@ -12,8 +23,31 @@ macOS 15 or later on Apple Silicon, with Node 24 or later and the Xcode Command 
 
 ```sh
 sh toolchain/setup.sh      # downloads Blood 0.0.26, the wasm linker and TanStack's source into .toolchain/
-brew install llvm          # Clang 23.1.8 or later, for release builds
-sh spike/build.sh          # checks, tests and builds the throwaway engine
+brew install llvm          # Clang 23.1.8 or later, to build the engine for a release
+(cd table && npm ci)
+(cd bench && npm ci && npx playwright install chromium)
 ```
 
-Nothing is installed system-wide except LLVM. Blood's build cache goes in `~/.cache/blood-table`, because Blood refuses a cache inside a git checkout. `.toolchain/` is about 1.2 GB; `.toolchain/dl` (300 MB of archives) can be deleted afterwards.
+Nothing is installed system-wide except LLVM and Playwright's Chromium. Blood's build cache goes in `~/.cache/blood-table`, because Blood refuses a cache inside a git checkout. `.toolchain/` is about 1.2 GB; `.toolchain/dl` (300 MB of archives) can be deleted afterwards.
+
+## Check
+
+```sh
+sh check.sh
+```
+
+Runs every test and type check, builds the package, and checks that the committed engine matches its source and that the download stays under 40 KB. It takes about 12 seconds, prints the output of what fails, and then exits with 1.
+
+Speed is separate, because it needs an idle machine:
+
+```sh
+cd bench
+node src/gate.ts           # fails if we take more than 1.2 times as long as the prototype
+npm run measure            # measures everything again and writes the results page
+```
+
+## Change the engine
+
+Edit `engine/src/`, then run `sh toolchain/build-engine.sh`. It writes `table/src/engine/wasm.ts`, which is committed, so nobody needs Blood to use the package.
+
+To try the package as a user gets it, run `npm pack` in `table/`.

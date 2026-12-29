@@ -4,7 +4,19 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE-TANSTACK"
+  ],
   "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node finish-build.mjs",
+    "prepack": "npm run build",
     "test": "vitest run",
     "types": "tsc --noEmit && tsc --noEmit -p src"
   },
