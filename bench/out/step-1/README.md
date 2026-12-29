@@ -15,7 +15,7 @@ Our table against TanStack Table 9.3.8, measured on 2026-12-29. Step 1 covers op
 
 **Which of the first two rows counts for you?** TanStack makes the lists `rowsById` and `flatRows` together with the rows of each row model. We make each list when somebody first reads it, and none of these scenarios does. An app that never reads them does not wait for them, so the first row is fair for it. It is not fair for an app that reads them. In the second row, both lists of every row model that a scenario asks for are read. An app that reads only some of them lies in between.
 
-**`table.getRow(id)` reads `rowsById`.** The first call makes that list for all rows that pass the filters, and so does the first call after the filters or the data change. If the id is not among them, we make the list of all rows as well.
+**`table.getRow(id)` reads `rowsById`.** The first call makes that list for all rows that pass the filters. So does the first call after the data or the filters change. When all filters are cleared, that is the list of all rows, which we make only once until the data changes. If the id is not among them, we make the list of all rows as well.
 
 **We also make a row object only when it is read.** TanStack makes all of them. So where a case reads one page of a longer table, we make only the rows on that page. That is so in all page tasks, and in `search-as-you-type`, `refresh-data`, `growing-log` and `open-and-close`. An app that also reads `getFilteredRowModel().rows.length`, for example, makes us make all rows that match. The second row of the table includes that work. For the page tasks it was not measured.
 
@@ -385,7 +385,7 @@ Our table compiles and starts its engine the first time a page sorts or searches
 | 10,000 | 8.925 (8.565 to 9.660) | 5.270 (4.960 to 5.945) | 1.360 (1.305 to 1.565) | 1.69 | not measured |  | ours |
 | 100,000 | 97.130 (94.045 to 99.310) | 20.600 (20.005 to 22.040) | 1.375 (1.300 to 1.605) | 4.71 | not measured |  | ours |
 
-- **The engine's start** is part of our time at every size, so it weighs most in small tables. By the 10% rule, we were slower than TanStack at 100 rows (1.61), 1,000 rows (1.12).
+- **The engine's start** is part of our time at every size, so it weighs most in small tables. By the 10% rule, we were slower at 2 of these 4 sizes: we took 1.61 times as long as TanStack at 100 rows and 1.12 times at 1,000 rows.
 - The start was timed in pages of its own, so it is not an exact part of the time next to it. Downloading and parsing the script is in none of these numbers.
 
 ## The harness and compiled code

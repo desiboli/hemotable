@@ -76,7 +76,8 @@ export function page(folder: string): string {
     return { row, ratios, verdict: verdictOf(ratios), changes }
   })
   const namedColds = (some: typeof colds) => some.map(({ row, ratios }) => `${number(row.size)} rows (${ratios.map((ratio) => slower(1 / ratio)).join(' and ')})`).join(', ') || 'none'
-  const coldLost = namedColds(colds.filter(({ verdict }) => verdict === 'TanStack'))
+  const coldsLost = colds.filter(({ verdict }) => verdict === 'TanStack')
+  const howMuchSlower = new Intl.ListFormat('en-US').format(coldsLost.map(({ row, ratios }, i) => `${ratios.map((ratio) => slower(1 / ratio)).join(' and ')} times ${i ? '' : 'as long as TanStack '}at ${number(row.size)} rows`))
   /** One line for each kind of measurement, about some of its cases. */
   const perKind = (some: (rows: ReadonlyArray<Row>) => ReadonlyArray<Row>, someColds: string) => `- **In its scenarios, at any size:** ${named(some(scenarios.rows))}.
 - **With both lists read:** ${named(some(lists.rows))}.
@@ -111,13 +112,13 @@ ${table(['', 'Faster', 'Within noise', 'Slower'], [
 
 **Which of the first two rows counts for you?** TanStack makes the lists \`rowsById\` and \`flatRows\` together with the rows of each row model. We make each list when somebody first reads it, and none of these scenarios does. An app that never reads them does not wait for them, so the first row is fair for it. It is not fair for an app that reads them. In the second row, both lists of every row model that a scenario asks for are read. An app that reads only some of them lies in between.
 
-**\`table.getRow(id)\` reads \`rowsById\`.** The first call makes that list for all rows that pass the filters, and so does the first call after the filters or the data change. If the id is not among them, we make the list of all rows as well.
+**\`table.getRow(id)\` reads \`rowsById\`.** The first call makes that list for all rows that pass the filters. So does the first call after the data or the filters change. When all filters are cleared, that is the list of all rows, which we make only once until the data changes. If the id is not among them, we make the list of all rows as well.
 
 **We also make a row object only when it is read.** TanStack makes all of them. So where a case reads one page of a longer table, we make only the rows on that page. That is so in all page tasks, and in ${inWords(onePage)}. An app that also reads \`getFilteredRowModel().rows.length\`, for example, makes us make all rows that match. The second row of the table includes that work. For the page tasks it was not measured.
 
 **Where TanStack is faster**, with how many times as long we take:
 
-${perKind(lost, coldLost)}
+${perKind(lost, namedColds(coldsLost))}
 
 **"Faster" and "slower" mean by more than ${percent(LEAST)} in both of two passes.** Anything else is "within noise". We were slower by more than that in only one of the passes in these cases:
 
@@ -198,7 +199,7 @@ Our table compiles and starts its engine the first time a page sorts or searches
 ${table(['Rows', 'TanStack, ms', 'Ours, ms', "The engine's start alone, ms", 'TanStack ÷ ours', 'Again', 'Second pass differed, TanStack / ours', 'Faster'], colds.map(({ row, ratios, changes, verdict }) =>
     [number(row.size), all(row.tanstack), all(row.hemotable), all(row.engine), faster(ratios[0]!), ...(ratios.length > 1 ? [faster(ratios[1]!), changes.join(' / ')] : ['not measured', '']), bold(verdict, verdict !== 'ours')]))}
 
-- **The engine's start** is part of our time at every size, so it weighs most in small tables. By the ${percent(LEAST)} rule, we were ${coldLost === 'none' ? 'not slower than TanStack at any of these sizes' : `slower than TanStack at ${coldLost}`}.
+- **The engine's start** is part of our time at every size, so it weighs most in small tables. By the ${percent(LEAST)} rule, we were ${coldsLost.length ? `slower at ${coldsLost.length} of these ${colds.length} sizes: we took ${howMuchSlower}` : 'not slower than TanStack at any of these sizes'}.
 - The start was timed in pages of its own, so it is not an exact part of the time next to it. Downloading and parsing the script is in none of these numbers.
 
 ## The harness and compiled code

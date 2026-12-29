@@ -139,8 +139,10 @@ test('the page says at which sizes the first table of a page is slower', () => {
   const start = "- **The engine's start"
   assert.match(line(pageOf(), start), / By the 10% rule, we were not slower than TanStack at any of these sizes\.$/)
   assert.doesNotMatch(pageOf(), /Small tables lose/)
-  const text = pageOf((files) => { const [row] = files['cold-start.json'].rows; row.hemotable = [3]; row.again.hemotable = [4] })
-  assert.match(line(text, start), / By the 10% rule, we were slower than TanStack at 100 rows \(1\.50 and 2\.00\)\.$/)
+  const slow = (...some: Array<number>) => pageOf((files) => { for (const i of some) { const row = files['cold-start.json'].rows[i]; row.hemotable = [3]; row.again.hemotable = [4] } })
+  const text = slow(0)
+  assert.match(line(text, start), / By the 10% rule, we were slower at 1 of these 4 sizes: we took 1\.50 and 2\.00 times as long as TanStack at 100 rows\.$/)
+  assert.match(line(slow(0, 1, 2), start), / at 3 of these 4 sizes: we took 1\.50 and 2\.00 times as long as TanStack at 100 rows, 1\.50 and 2\.00 times at 1,000 rows, and 1\.50 and 2\.00 times at 10,000 rows\.$/)
   assert.match(line(text, '| The first table of a new page'), /\| 3 \| 0 \| \*\*1\*\* \|/)
 })
 
@@ -181,6 +183,22 @@ test('what the page says ours lacks is there in TanStack and not in ours', () =>
   assert.ok(merged)
   assert.throws(() => constructTable({ data, columns, mergeOptions } as any), /no mergeOptions option/)
   assert.throws(() => constructTable({ data, columns, getSubRows: () => [] } as any), /getSubRows is not supported yet/)
+})
+
+test('getRow makes and keeps the lists that the page says', () => {
+  assert.match(line(pageOf(), '**`table.getRow(id)`'), /When all filters are cleared, that is the list of all rows, which we make only once until the data changes\./)
+  const table: any = constructTable({ data: [{ a: 'x' }, { a: 'y' }, { a: 'xy' }], columns: [{ accessorKey: 'a', filterFn: 'includesString' }], state: { pagination: { pageIndex: 0, pageSize: 1 } }, autoResetAll: false })
+  const list = () => table.getRowModel().rowsById, all = list(), search = (value: string) => table.setColumnFilters([{ id: 'a', value }])
+  search('x')
+  const some = list()
+  assert.deepEqual([Object.keys(all), Object.keys(some)], [['0', '1', '2'], ['0', '2']])
+  assert.equal(table.getRow('1').original.a, 'y')
+  table.setSorting([{ id: 'a', desc: true }])
+  assert.equal(list(), some)
+  search('y')
+  assert.notEqual(list(), some)
+  search('')
+  assert.equal(list(), all)
 })
 
 test('the page names the cases that kept-table.json does not have', () => {
