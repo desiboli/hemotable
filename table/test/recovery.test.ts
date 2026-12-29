@@ -109,6 +109,17 @@ test('new defaults make new columns only after an error, and only once', () => {
   expect(second).not.toBe(first)
   expect(withDefaults()).toBe(second)
 })
+test('an accessor that comes from new defaults after an error runs once per row', () => {
+  const table = constructTable({ data: numbered(3), columns: [{ accessorKey: 'age', sortFn: () => { throw new Error('bad pair') } }, { id: 'x' }], initialState: { sorting: oldestFirst } })
+  expect(() => table.getRowModel()).toThrow('bad pair')
+  // Asks for the values of a column that has none yet.
+  table.getColumn('x').getAutoFilterFn()
+  const accessorFn = vi.fn((row: any) => ({ age: row.age }))
+  change(table, { defaultColumn: { accessorFn } })
+  const [row] = table.getCoreRowModel().rows, first = row.getValue('x')
+  expect([first, row.getValue('x') === first, row.getValue('x') === first]).toEqual([{ age: 0 }, true, true])
+  expect(accessorFn).toHaveBeenCalledTimes(1)
+})
 test('an error in the second column leaves the first one right', () => {
   let broken = true
   const table = constructTable({

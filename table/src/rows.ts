@@ -35,7 +35,8 @@ class ReadColumns<TData> {
   get(id: string): ColumnValues | undefined {
     // Asks the table, because the table does not know the rows of replaced data that somebody still holds.
     if (this.#columns !== this.#table.options.columns) this.#redefine()
-    return (id === this.#nearId ? this.#near : this.#now.get(id)) ?? this.#find(id)
+    // The one at hand may be undefined, and have got values since.
+    return (id === this.#nearId ? this.#near : undefined) ?? this.#now.get(id) ?? this.#find(id)
   }
   /** The same, and has the column at hand from then on, because a sort or filter function will ask for it with every row. */
   near(id: string): ColumnValues | undefined {
