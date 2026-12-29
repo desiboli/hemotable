@@ -25,7 +25,7 @@ check engine-tests engine blood test
 check engine-build . sh toolchain/build-engine.sh --check
 check table-types table npm run types
 check table-tests table npm test
-check table-package table npm run build
+check table-package table npm run test:package
 check bench-types bench npm run test:types
 check bench-tests bench npm test
 check download-size bench node src/size.ts

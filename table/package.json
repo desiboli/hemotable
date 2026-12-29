@@ -12,12 +12,14 @@
   },
   "files": [
     "dist",
+    "LICENSE-BLOOD",
     "LICENSE-TANSTACK"
   ],
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json && node finish-build.mjs",
     "prepack": "npm run build",
     "test": "vitest run",
+    "test:package": "npm run build && node check-package.mjs",
     "types": "tsc --noEmit && tsc --noEmit -p src"
   },
   "devDependencies": {
