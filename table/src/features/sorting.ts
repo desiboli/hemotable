@@ -9,6 +9,7 @@ export const defaultColumn: Partial<ColumnDef<any, any>> = { sortFn: 'auto', sor
 
 export const tableMethods: SortingMethods & ThisType<TableInstance<any>> = {
   setSorting(updater) { setState(this, 'sorting', updater) },
+  autoResetSorting() { if (this.options.autoResetAll ?? this.options.autoResetSorting) this.resetSorting() },
   resetSorting(defaultState) { this.setSorting(defaultState ? [] : cloneState(this.initialState.sorting)) },
 }
 

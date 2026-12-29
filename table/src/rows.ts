@@ -121,6 +121,8 @@ export class DataRows<TData> {
   readonly table: Table<TData>
   readonly length: number
   readonly #options: TableOptions<TData>
+  /** The array that the table got. Somebody may have edited it since. */
+  readonly given: ReadonlyArray<TData>
   readonly #data: ReadonlyArray<TData>
   /** Has holes, because most rows of a long table are never read. */
   readonly #rows: Array<TableRow<TData>> = []
@@ -138,6 +140,7 @@ export class DataRows<TData> {
     this.table = table
     this.length = data.length
     this.#options = options
+    this.given = options.data
     this.#data = data
     this.#values = new ReadColumns(table, data.length, ({ accessorFn }) => {
       const key = keyOf(accessorFn!)
@@ -199,7 +202,13 @@ export class DataRows<TData> {
     row[results] = made
     if (!pass) return made
     const isNow = index === pass.row, steps = isNow ? pass.step : pass.filters.length
-    for (let step = 0; step < steps; step++) pass.tell(made.flags, step, index)
+    try {
+      for (let step = 0; step < steps; step++) pass.tell(made.flags, step, index)
+    } catch (error) {
+      // The `toString` of a value may throw. The next one who reads this starts again.
+      row[results] = undefined
+      throw error
+    }
     for (const filter of isNow ? pass.filters.slice(0, steps + 1) : pass.filters) copyMeta(filter, index, made)
     if (pass.runs) pass.shown.add(index)
     if (isNow) pass.told = steps
@@ -214,8 +223,8 @@ export class DataRows<TData> {
       this.pass = pass
     }
     if (pass.shown.has(pass.row)) {
-      const made = (this.row(pass.row) as TableRow<TData>)[results]!
-      if (made.pass === pass.id) for (; pass.told < step; pass.told++) {
+      const made = (this.row(pass.row) as TableRow<TData>)[results]
+      if (made?.pass === pass.id) for (; pass.told < step; pass.told++) {
         pass.tell(pass.replaced ?? made.flags, pass.told, pass.row)
         pass.replaced = undefined
         // The others have just written theirs themselves.

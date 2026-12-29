@@ -37,6 +37,7 @@ export class TableInstance<TData> implements Table<TData> {
     this.store.control(options.state)
   }
   reset(): void { this.store.reset() }
+  dispose(): void { this._pipeline.release() }
 
   getDefaultColumnDef(): Partial<ColumnDef<TData>> {
     const from = this.options.defaultColumn

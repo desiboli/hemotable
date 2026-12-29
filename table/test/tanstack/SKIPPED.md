@@ -1,6 +1,6 @@
 # TanStack's tests that we skip
 
-TanStack Table 9.3.8 has 556 tests in the files below. 475 are translated and 81 are skipped. The reasons are:
+TanStack Table 9.3.8 has 590 tests in the files below. 503 are translated and 87 are skipped. The reasons are:
 
 - **nested rows:** needs `getSubRows`, `subRows` or expanding, which come in a later step.
 - **grouping:** comes in a later step.
@@ -14,7 +14,7 @@ TanStack Table 9.3.8 has 556 tests in the files below. 475 are translated and 81
 | `unit/core/columns/coreColumnsFeature.utils.test.ts` | 16 | 14 | 2 |
 | `unit/core/rows/coreRowsFeature.utils.test.ts` | 21 | 17 | 4 |
 | `unit/core/cells/coreCellsFeature.utils.test.ts` | 4 | 4 | 0 |
-| `unit/features/row-pagination/rowPaginationFeature.utils.test.ts` | 52 | 46 | 6 |
+| `unit/features/row-pagination/rowPaginationFeature.utils.test.ts` | 52 | 52 | 0 |
 | `implementation/features/row-pagination/createPaginatedRowModel.test.ts` | 16 | 9 | 7 |
 | `unit/fns/sortFns.test.ts` | 57 | 57 | 0 |
 | `unit/features/row-sorting/rowSortingFeature.utils.test.ts` | 52 | 51 | 1 |
@@ -26,6 +26,7 @@ TanStack Table 9.3.8 has 556 tests in the files below. 475 are translated and 81
 | `implementation/features/column-filtering/filteringDifferential.test.ts` | 13 | 10 | 3 |
 | `implementation/features/column-filtering/filteringOptimizationEdgeCases.test.ts` | 19 | 13 | 6 |
 | `implementation/features/column-filtering/filteringRowState.test.ts` | 35 | 22 | 13 |
+| `implementation/core/autoReset.test.ts` | 34 | 22 | 12 |
 
 ## createCoreRowModel
 
@@ -58,19 +59,6 @@ TanStack Table 9.3.8 has 556 tests in the files below. 475 are translated and 81
 | memoizes the deepest structural sub-row depth on the table | nested rows |
 | returns zero for flat and empty row models | nested rows: `getMaxSubRowDepth` |
 | row_getLeafRows should flatten all descendants | nested rows |
-
-## rowPaginationFeature.utils
-
-All six are in `table_autoResetPageIndex`.
-
-| Test | Reason |
-|---|---|
-| should reset the page index for client-side pagination | later feature: automatic resets |
-| should reset to the first page instead of the initial page index | later feature: automatic resets |
-| should not invoke onPaginationChange when already on the default page | later feature: automatic resets |
-| should invoke onPaginationChange when off the default page | later feature: automatic resets |
-| should not reset when manualPagination is set | later feature: automatic resets |
-| should reset even for manual pagination when autoResetPageIndex opts back in | later feature: automatic resets |
 
 ## createPaginatedRowModel
 
@@ -165,6 +153,14 @@ All six are in `table_autoResetPageIndex`.
 | gives clones their own value cache (filterFromLeafRows: %s) | nested rows |
 | runs the row init hook of other features on every clone | nested rows |
 
+## autoReset
+
+| Test | Reason |
+|---|---|
+| should reset pageIndex when grouping changes | grouping |
+| should not reset pageIndex for state changes that do not recompute row model stages | later feature: row selection |
+| all 10 in "autoResetExpanded end-to-end wiring" | nested rows |
+
 ## Translated in part
 
 These count as translated. What is missing because of nested rows or facets has to be added with them.
@@ -178,3 +174,5 @@ These count as translated. What is missing because of nested rows or facets has 
 - filteringOptimizationEdgeCases, "supports filter counts at and past the bitmask limit of 29, with faceted exclusions": without facets.
 - filteringRowState, "hides the previous flags from an accessor that reads its own row": without the half that empties `_valuesCache`.
 - filteringRowState, "keeps flags and meta on a copy of a row (sub rows: %s)" and "serializes a kept row without rows the filter dropped": without nested rows.
+- autoReset, "should preserve sorting by default when data changes": without the line that expects `autoResetSorting: false` among the options, because we do not add defaults there.
+- autoReset, "should not reset sorting when filters or grouping change" and "should not push controlled-state resets to the consumer on mount": without grouping and expanding. All tests are on flat data.

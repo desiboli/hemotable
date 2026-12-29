@@ -4,7 +4,7 @@ import type { OnChangeFn, TableOptions, TableState, TableStore, Updater } from '
 
 /**
  * What TanStack has and we do not have yet. The step that adds one takes its name out.
- * Not here are `on…Change`, `manual…` and `autoReset…`: they are about work that we do not do, so leaving it undone is right.
+ * Not here are their `on…Change`, `manual…` and `autoReset…`: those are about work that we do not do, so leaving it undone is right.
  */
 const later = new Set([
   'getSubRows', 'filterFromLeafRows', 'maxLeafRowFilterDepth',

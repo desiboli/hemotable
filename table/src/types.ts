@@ -153,8 +153,11 @@ export interface TableOptions<TData> {
   globalFilterFn?: FilterFnOption<TData>
   /** Which columns the global filter searches. Defaults to those whose first value is text or a number, and those that ask for it. */
   getColumnCanGlobalFilter?: (column: Column<TData>) => boolean
+  /** Turns all automatic resets on or off, whatever the options below say. */
   autoResetAll?: boolean
+  /** Goes back to the first page after new data, filters or sorting, once the rows are read. Defaults to true, unless `manualPagination` is set. */
   autoResetPageIndex?: boolean
+  /** Returns the sorting to `initialState` after new data, once the rows are read. Defaults to false. */
   autoResetSorting?: boolean
 }
 
@@ -169,6 +172,8 @@ export interface PaginationMethods {
   /** Returns to `initialState`, or with `true` to the first page of 10 rows. */
   resetPagination(defaultState?: boolean): void
   setPageIndex(updater: Updater<number>): void
+  /** Goes to the first page if the `autoReset…` options allow it. The table calls this itself. */
+  autoResetPageIndex(): void
   resetPageIndex(defaultState?: boolean): void
   /** Also changes the page, so that the row at the top stays in view. */
   setPageSize(updater: Updater<number>): void
@@ -190,6 +195,8 @@ export interface PaginationMethods {
 
 export interface SortingMethods {
   setSorting(updater: Updater<SortingState>): void
+  /** Returns to `initialState` if the `autoReset…` options allow it. The table calls this itself. */
+  autoResetSorting(): void
   /** Returns to `initialState`, or with `true` to no sorting. */
   resetSorting(defaultState?: boolean): void
 }
@@ -252,6 +259,11 @@ export interface Table<TData> extends PaginationMethods, SortingMethods, Filteri
   setOptions(updater: Updater<TableOptions<TData>>): void
   /** Returns every setting the table owns to `initialState`. */
   reset(): void
+  /**
+   * Gives up the memory that sorting and searching take, and drops automatic resets that did not run yet. Call it when a view
+   * goes away. The table still works after this, and takes the memory again when it needs it.
+   */
+  dispose(): void
 
   getDefaultColumnDef(): Partial<ColumnDef<TData, unknown>>
   getAllColumns(): Array<Column<TData>>

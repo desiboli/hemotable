@@ -503,3 +503,25 @@ test('a filter function may go on after another filter of its own table threw an
   expect(ids(table)).toBe('0 2 3')
   expect([seen.slice(0, 3), [0, 1, 2, 3].map(flags)]).toEqual([[{ v: false }, {}, {}], [{ v: true }, { v: false }, { v: true }, { v: true }]])
 })
+test('a filter function that filters its own table in another way and then throws an error leaves nothing on the rows', () => {
+  const filterFn = (_row: any, _id: string, value: string, addMeta: (meta: string) => void) => {
+    if (value === 'new') { addMeta('new'); return true }
+    table.setColumnFilters([{ id: 'v', value: 'new' }])
+    expect(ids(table)).toBe('0 1')
+    addMeta('old')
+    throw new Error('bad row')
+  }
+  const table = constructTable({ data: values(1, 2), columns: [{ accessorKey: 'v', filterFn }], initialState: { columnFilters: [{ id: 'v', value: 'old' }] } })
+  expect(() => table.getRowModel()).toThrow('bad row')
+  expect(table.getRowModel().rows.map((row: any) => row.columnFiltersMeta.v)).toEqual(['new', 'new'])
+})
+test('flags that a value kept from being read are there once it can be read', () => {
+  let broken = false
+  const a = { toString: () => { if (broken) throw new Error('bad text'); return 'text' } }
+  const table = constructTable({ data: [{ a, b: 1 }], columns: [{ accessorKey: 'a', filterFn: 'includesString' }, { accessorKey: 'b', filterFn: 'inNumberRange' }], initialState: { columnFilters: [{ id: 'b', value: [0, 2] }, { id: 'a', value: 't' }] } })
+  const [row] = table.getRowModel().rows
+  broken = true
+  expect(() => row.columnFilters).toThrow('bad text')
+  broken = false
+  expect({ ...row.columnFilters }).toEqual({ a: true, b: true })
+})

@@ -356,3 +356,59 @@ describe('paginated row model', () => {
     expect(table.getPaginatedRowModel().rows[0].id).toBe('20')
   })
 })
+
+describe('table.autoResetPageIndex', () => {
+  const page = (pageIndex: number) => ({ pagination: { pageIndex, pageSize: 10 } })
+  const pageOf = (table: any) => table.store.state.pagination.pageIndex
+
+  test('should reset the page index for client-side pagination', () => {
+    const table = makeTable(25)
+    table.setPageIndex(2)
+    expect(pageOf(table)).toBe(2)
+
+    table.autoResetPageIndex()
+
+    expect(pageOf(table)).toBe(0)
+  })
+
+  test('should reset to the first page instead of the initial page index', () => {
+    const table = makeTable(25, { initialState: page(1) })
+    table.setPageIndex(2)
+    expect(pageOf(table)).toBe(2)
+
+    table.autoResetPageIndex()
+
+    expect(pageOf(table)).toBe(0)
+  })
+
+  test('should not invoke onPaginationChange when already on the default page', () => {
+    const onPaginationChange = vi.fn()
+    makeTable(25, { onPaginationChange }).autoResetPageIndex()
+
+    expect(onPaginationChange).not.toHaveBeenCalled()
+  })
+
+  test('should invoke onPaginationChange when off the default page', () => {
+    const onPaginationChange = vi.fn()
+    makeTable(25, { onPaginationChange, state: page(2) }).autoResetPageIndex()
+
+    expect(updaterResult(onPaginationChange, page(2).pagination)).toEqual(page(0).pagination)
+  })
+
+  test('should not reset when manualPagination is set', () => {
+    const onPaginationChange = vi.fn()
+    makeTable(25, { onPaginationChange, manualPagination: true, state: page(2) }).autoResetPageIndex()
+
+    expect(onPaginationChange).not.toHaveBeenCalled()
+  })
+
+  test('should reset even for manual pagination when autoResetPageIndex opts back in', () => {
+    const table = makeTable(25, { manualPagination: true, autoResetPageIndex: true })
+    table.setPageIndex(2)
+    expect(pageOf(table)).toBe(2)
+
+    table.autoResetPageIndex()
+
+    expect(pageOf(table)).toBe(0)
+  })
+})

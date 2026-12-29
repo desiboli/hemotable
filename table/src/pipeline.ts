@@ -12,6 +12,9 @@ import { Kind } from './values.ts'
 /** Rows go through these in this order. */
 export type Stage = 'core' | 'filtered' | 'sorted'
 
+/** What may be reset once a stage was computed again, in TanStack's order. */
+const resets = { core: ['autoResetPageIndex', 'autoResetSorting'], filtered: ['autoResetPageIndex'], sorted: ['autoResetPageIndex'] } as const
+
 /** Which rows pass. As in TanStack, only new settings or rows decide it again, and new column definitions do not. */
 interface Passing<TData> {
   /** The settings that decided it, as `store.state` and `store.given` had them. */
@@ -25,12 +28,12 @@ interface Passing<TData> {
 
 /** How the rows are sorted. As in TanStack, only new settings or rows make another one, and new column definitions do not. */
 interface Order<TData> {
-  /** What was last given to sort by, as in `store.given`, and the filters that were given then. */
-  given: SortingState
+  /** What was last given to sort by, as in `store.given`, and the filters that were given then. Undefined to decide it again. */
+  given: SortingState | undefined
   filters: TableState | undefined
   /** All that decided it. Settings that are given anew but decide the same keep it. */
   by: ReadonlyArray<unknown>
-  /** What the filters made, or undefined if none is set. Another one makes another order, also with the same rows. */
+  /** What the filters made, or undefined if there is nothing to filter. Another one makes another order, also with the same rows. */
   filtered: Passing<TData> | undefined
   passing: Uint32Array | undefined
   /** The columns that it was made from. */
@@ -53,7 +56,8 @@ export class Pipeline<TData> {
   readonly #table: TableInstance<TData>
   #data: DataRows<TData> | undefined
   #passed: Passing<TData> | undefined
-  #order: Order<TData> | undefined
+  /** The second one is for `manualSorting`, so that switching that off again finds the first one. */
+  #orders: Array<Order<TData> | undefined> = []
   #page: { cut: PaginationState; order: Order<TData>; model: RowModel<TData> } | undefined
   /** The filtered models, by the rows that pass. */
   readonly #models = new WeakMap<Uint32Array, RowModel<TData>>()
@@ -63,6 +67,11 @@ export class Pipeline<TData> {
   #reading = 0
   /** Whether `release` was called during one. */
   #releasing = false
+  /** The stages that were computed since the last read that succeeded, and those that were computed before it. */
+  readonly #made = new Set<Stage>()
+  readonly #ran = new Set<Stage>()
+  /** How often the table was released. */
+  #lives = 0
 
   /** `failed` is called when a read throws an error. */
   constructor(table: TableInstance<TData>, failed: () => void) {
@@ -70,7 +79,15 @@ export class Pipeline<TData> {
     this.#failed = failed
   }
 
-  get #rows(): DataRows<TData> { return (this.#data ??= new DataRows(this.#table)) }
+  /** The rows of the data that the table has now. New data starts everything again. */
+  get #rows(): DataRows<TData> {
+    if (this.#data?.given === this.#table.options.data) return this.#data
+    this.#drop()
+    this.#passed = this.#page = undefined
+    this.#orders = []
+    this.#made.add('core')
+    return (this.#data = new DataRows(this.#table))
+  }
 
   count(stage: Stage): number { return this.read((source) => (this.#stage(stage).passing ?? source).length) }
 
@@ -83,20 +100,29 @@ export class Pipeline<TData> {
     try {
       for (let tries = 0; tries < TRIES; tries++) {
         const source = this.#rows, result = work(source)
-        if (source === this.#rows) return result
+        if (source !== this.#rows) continue
+        if (this.#made.size && this.#reading === 1) this.#queueResets()
+        return result
       }
       throw new Error('Every read of the table set new data, so it never ends. Do not set data in an accessor, a filter function or a sort function.')
     } catch (error) {
-      // Any option may repair it, so the next read looks at all of them again.
-      this.#passed = this.#order = undefined
+      // Any option may repair a sort, so the next read looks at all of them again. What the filters made was made without an error.
+      for (const order of this.#orders) if (order) order.given = undefined
       this.#failed()
       throw error
     } finally {
-      if (!--this.#reading && this.#releasing) {
-        this.#releasing = false
-        this.#drop()
-      }
+      if (!--this.#reading && this.#releasing) this.release()
     }
+  }
+
+  /** As in TanStack, each stage that was computed again queues its own resets, and the first time does not count. */
+  #queueResets(): void {
+    const lives = this.#lives
+    for (const stage of this.#made) {
+      if (this.#ran.has(stage)) for (const reset of resets[stage]) queueMicrotask(() => { if (lives === this.#lives) this.#table[reset]() })
+      this.#ran.add(stage)
+    }
+    this.#made.clear()
   }
 
   /** The rows at places `from` to `to`, cut to the places that exist. Only these are created. */
@@ -135,15 +161,18 @@ export class Pipeline<TData> {
     })
   }
 
-  dataChanged(): void {
-    this.#drop()
-    this.#data = this.#passed = this.#order = this.#page = undefined
-  }
+  /** Gives up what the engine has of the old data. The next read finds the new. */
+  dataChanged(): void { if (!this.#reading) this.#drop() }
 
-  /** Gives up the engine's memory, once no read is using it. The next read that needs the engine copies everything again. */
+  /**
+   * Gives up the engine's memory and the resets that are queued, once no read is running. The next read that needs the engine
+   * copies everything again.
+   */
   release(): void {
-    if (this.#reading) this.#releasing = true
-    else this.#drop()
+    this.#releasing = this.#reading > 0
+    if (this.#releasing) return
+    this.#lives++
+    this.#drop()
   }
 
   #drop(): void {
@@ -198,26 +227,35 @@ export class Pipeline<TData> {
     return numbers
   }
 
-  /** What the filters let pass, or undefined if none is set. */
+  /** What the filters let pass, or undefined if none is set or the table has no rows. */
   #passing(): Passing<TData> | undefined {
-    const table = this.#table, { options, store: { state, given } } = table, old = this.#passed
+    const table = this.#table, { options, store: { state, given } } = table, source = this.#rows, old = this.#passed
     if (options.manualFiltering) return undefined
     let passed = old
     if (!old || !sameFilters(old.given, given)) {
-      const source = this.#rows, columns = table.getAllColumns(), filters = source.length ? this.#filters(source, given) : []
+      const columns = table.getAllColumns(), filters = source.length ? this.#filters(source, given) : []
       if (old && sameFilters(old.state, state) && filters.length === old.filters.length && filters.every((filter, i) => filter.isLike(old.filters[i]!))) old.given = given
       else {
-        passed = { state, given, ...this.#filter(source, filters.map((filter) => old?.filters.find((other) => !other.isLoose && other.isLike(filter)) ?? filter)) }
+        try {
+          passed = { state, given, ...this.#filter(source, filters.map((filter) => old?.filters.find((other) => !other.isLoose && other.isLike(filter)) ?? filter)) }
+        } catch (error) {
+          // A filter had these rows filtered in another way, and after that went on to write on them.
+          if (this.#passed !== old) this.#passed = undefined
+          throw error
+        }
         // Some rows may have been asked about without a column that user code took away meanwhile.
         if (columns !== table.getAllColumns()) for (const filter of filters) filter.forget()
       }
       // User code may have set new data, or had these rows filtered in another way.
       if (source === this.#rows) {
+        if (passed !== old) this.#made.add('filtered')
         this.#passed = passed
         source.pass = passed!.pass
       }
     }
-    return given.columnFilters.length || hasSearch(given) ? passed : undefined
+    // Other filters may have thrown an error since then, and the rows still show what those said.
+    else if (!source.pass?.runs) source.pass = old.pass
+    return source.length && (given.columnFilters.length || hasSearch(given)) ? passed : undefined
   }
 
   /** The filters that count with these settings. */
@@ -315,23 +353,25 @@ export class Pipeline<TData> {
   /** How the rows are to be sorted now. */
   #sorted(): Order<TData> {
     const source = this.#rows, filtered = this.#passing(), filters = filtered?.given, passing = filtered?.rows, table = this.#table, { options, store: { state, given } } = table
-    const sorting = options.manualSorting ? unsorted : given.sorting, columns = table.getAllColumns(), old = this.#order
-    if (old?.given === sorting && old.filtered === filtered && old.filters === filters && (old.used || old.columns === columns)) return old
+    const manual = +!!options.manualSorting, sorting = manual ? unsorted : given.sorting, columns = table.getAllColumns(), old = this.#orders[manual]
+    const isAnew = old?.given !== sorting || old.filtered !== filtered || old.filters !== filters
+    if (old && !isAnew && (old.used || old.columns === columns)) return old
     const sorts: Array<Sort<TData>> = []
     if ((passing ?? source).length) for (const { id, desc } of sorting) {
       const column = table.getColumn(id)
       if (column?.getCanSort()) sorts.push({ id, desc, sortFn: column.getSortFn(), def: column.columnDef })
     }
-    const by = [options.manualSorting || state.sorting, filtered, ...source.reach(), ...sorts.flatMap(({ id, desc, sortFn, def }) => [id, desc, sortFn, (sortFn as Partial<SortFnDef<TData>>).sort, sortFn.resolveDataValue, def.sortUndefined, def.invertSorting])]
+    const by = [manual || state.sorting, filtered, ...source.reach(), ...sorts.flatMap(({ id, desc, sortFn, def }) => [id, desc, sortFn, (sortFn as Partial<SortFnDef<TData>>).sort, sortFn.resolveDataValue, def.sortUndefined, def.invertSorting])]
     const now = { given: sorting, filters, columns }, order = old && sameItems(old.by, by) ? Object.assign(old, now) : { ...now, by, filtered, passing, sorts, used: !sorts.length }
     // A filter function may have set new data, or an accessor while the sort functions were chosen.
-    if (source === this.#rows) this.#order = order
-    return order
+    if (source !== this.#rows) return order
+    if (isAnew && order !== old && !manual) this.#made.add('sorted')
+    return (this.#orders[manual] = order)
   }
 
   /** What the engine has of these rows, which is nothing if its table is lost. */
   #copied(source: DataRows<TData>): EngineCopy<TData> {
-    if (!this.#copy || this.#copy.lost) this.#copy = new EngineCopy(source)
-    return this.#copy
+    if (this.#copy?.lost) this.#drop()
+    return (this.#copy ??= new EngineCopy(source))
   }
 }

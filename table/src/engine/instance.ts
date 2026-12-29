@@ -19,8 +19,8 @@ export interface EngineExports {
   ht_sort: TableCall
   ht_window: TableCall
 }
-/** `tables` holds the open tables. One that is not in it is lost. */
-export interface Engine { x: EngineExports; handle: bigint; tables: Set<object> }
+/** `tables` holds the open tables. One that is not in it is lost. `ends` says that it stops when the current task ends. */
+export interface Engine { x: EngineExports; handle: bigint; tables: Set<object>; ends?: boolean }
 
 /** No window and no web worker. */
 export const host = { server: typeof window === 'undefined' && !('WorkerGlobalScope' in globalThis) }
@@ -70,7 +70,16 @@ function guarded(exports: WebAssembly.Exports) {
   return x
 }
 
-export const engine = (): Engine => (running ??= start())
+export function engine(): Engine {
+  running ??= start()
+  // Nothing unmounts on a server, so all tables give up their memory when the task ends. Between two tasks nothing reads it.
+  if (host.server && !running.ends) {
+    running.ends = true
+    // In Node a timer would keep the process alive.
+    ;(setTimeout(stop) as { unref?(): void }).unref?.()
+  }
+  return running
+}
 /** Drops the engine and everything in it. */
 export function stop(): void { running = undefined }
 export const openTables = (): number => running?.tables.size ?? 0

@@ -7,6 +7,12 @@ import { sameItems } from './state.ts'
 import type { ColumnDef, SortFn } from './types.ts'
 import { ColumnValues } from './values.ts'
 
+/**
+ * Drops the engine tables of tables that nobody holds any more. It must not reach a table, its rows, its columns or its data,
+ * or nothing would ever be collected.
+ */
+const collected = new FinalizationRegistry<EngineTable>((engine) => engine.drop())
+
 /** How often work starts again because user code changed the table under it. */
 export const TRIES = 10
 
@@ -44,11 +50,15 @@ export class EngineCopy<TData> {
   constructor(source: DataRows<TData>) {
     this.#source = source
     this.#engine = new EngineTable(source.length)
+    collected.register(this, this.#engine, this.#engine)
   }
 
   /** Whether the engine has nothing of it any more. */
   get lost(): boolean { return this.#engine.lost }
-  drop(): void { this.#engine.drop() }
+  drop(): void {
+    collected.unregister(this.#engine)
+    this.#engine.drop()
+  }
 
   /** Whether the engine can search a column. Copies its text for that. */
   canSearch(id: string, values: ColumnValues, fold: boolean): boolean { return this.#text(id, values, fold, true) >= 0 }

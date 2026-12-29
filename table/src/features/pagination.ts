@@ -22,6 +22,11 @@ export const tableMethods: PaginationMethods & ThisType<TableInstance<any>> = {
       return { ...old, pageIndex: Math.max(0, Math.min(functionalUpdate(updater, old.pageIndex), last)) }
     })
   },
+  autoResetPageIndex() {
+    const { autoResetAll, autoResetPageIndex, manualPagination } = this.options
+    // Whoever owns the page may load rows for each change, so the first page is not set again.
+    if ((autoResetAll ?? autoResetPageIndex ?? !manualPagination) && shown(this).pageIndex) this.resetPageIndex(true)
+  },
   resetPageIndex(defaultState) {
     this.setPageIndex(defaultState ? 0 : (this.initialState.pagination?.pageIndex ?? 0))
   },
