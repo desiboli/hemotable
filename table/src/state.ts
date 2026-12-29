@@ -5,6 +5,7 @@ import type { OnChangeFn, TableOptions, TableState, TableStore, Updater } from '
 /**
  * What TanStack has and we do not have yet. The step that adds one takes its name out.
  * Not here are their `on…Change`, `manual…` and `autoReset…`: those are about work that we do not do, so leaving it undone is right.
+ * Nor are `key` and `debug…`, which change no answer.
  */
 const later = new Set([
   'getSubRows', 'filterFromLeafRows', 'maxLeafRowFilterDepth',
@@ -32,6 +33,7 @@ export const isPlain = (value: unknown): value is Plain => {
 const never: Record<string, string> = {
   features: "every feature is always on, and sortFns, filterFns and aggregationFns go straight into the table's options",
   atoms: 'use state and the on…Change options, such as onPaginationChange',
+  mergeOptions: 'setOptions puts new options over the old ones, so merge them there, as in setOptions((old) => merge(old, next))',
 }
 
 /** Whether a value asks for nothing, as `false` and `{ top: [], bottom: [] }` do. For visibility it is `true` that asks for nothing. */

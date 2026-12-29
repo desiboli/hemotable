@@ -51,6 +51,15 @@ test('features and atoms are refused, and the error says what to use', () => {
   const table = constructTable({ data: people, columns, features: undefined, atoms: undefined })
   expect(() => table.setOptions((old: any) => ({ ...old, atoms: {} }))).toThrow(/atoms/)
 })
+test('mergeOptions is refused, and the error says how to merge without it', () => {
+  const mergeOptions = (old: object, next: object) => ({ ...old, ...next })
+  expect(() => constructTable({ data: [], columns, mergeOptions })).toThrow(/no mergeOptions option.*setOptions/)
+  const table = constructTable({ data: people, columns, mergeOptions: undefined })
+  expect(() => table.setOptions((old: any) => ({ ...old, mergeOptions }))).toThrow(/mergeOptions/)
+  // What the error says to do works.
+  table.setOptions((old: any) => mergeOptions(old, { data: numbered(2) }))
+  expect(table.getRowModel().rows).toHaveLength(2)
+})
 test('a refused change leaves the table as it was', () => {
   const table = constructTable({ data: people, columns })
   expect(() => table.setOptions({ data: [], columns, state: { grouping: ['name'] } })).toThrow('grouping is not supported yet')

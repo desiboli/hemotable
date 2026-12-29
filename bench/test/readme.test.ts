@@ -175,9 +175,11 @@ test('what the page says ours lacks is there in TanStack and not in ours', () =>
   const data = [{ a: 1 }], columns = [{ id: 'a', accessorKey: 'a' }]
   const theirs = tanstack.constructTable({ data, columns, features: tanstack.tableFeatures({ coreReactivityFeature: store.storeReactivityBindings() }) } as any), ours = constructTable({ data, columns })
   for (const name of ['getHeaderGroups', 'getFooterGroups', 'getRowsInDisplayOrder', 'getMaxSubRowDepth', 'atoms']) assert.deepEqual([name, name in theirs, name in ours], [name, true, false])
-  const merged: Array<string> = [], merging = (name: string) => ({ mergeOptions: (old: object, next: object) => { merged.push(name); return { ...old, ...next } } })
-  for (const table of [tanstack.constructTable({ data, columns, features: tanstack.tableFeatures({ coreReactivityFeature: store.storeReactivityBindings() }), ...merging('theirs') } as any), constructTable({ data, columns, ...merging('ours') } as any)]) table.setOptions((old: any) => ({ ...old }))
-  assert.deepEqual([...new Set(merged)], ['theirs'])
+  let merged = 0
+  const mergeOptions = (old: object, next: object) => { merged++; return { ...old, ...next } }
+  tanstack.constructTable({ data, columns, features: tanstack.tableFeatures({ coreReactivityFeature: store.storeReactivityBindings() }), mergeOptions } as any).setOptions((old: any) => ({ ...old }))
+  assert.ok(merged)
+  assert.throws(() => constructTable({ data, columns, mergeOptions } as any), /no mergeOptions option/)
   assert.throws(() => constructTable({ data, columns, getSubRows: () => [] } as any), /getSubRows is not supported yet/)
 })
 
