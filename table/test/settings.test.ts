@@ -70,6 +70,38 @@ test('a row keeps the data it was made from', () => {
   expect(Object.keys(model.rowsById)).toEqual(['0', '1', '2'])
   expect(table.getRow('0').getValue('name')).toBe('new')
 })
+const edits: Record<string, (data: Array<any>) => void> = {
+  reversed: (data) => { data.reverse() },
+  'given another element': (data) => { data[0] = { name: 'new', age: 99 } },
+  emptied: (data) => { data.length = 0 },
+}
+for (const [edit, change] of Object.entries(edits)) {
+  test(`every row keeps to its own record when the data array is ${edit}`, () => {
+    const data = people.slice(), table = constructTable({ data, columns }), { rows } = table.getRowModel()
+    for (const row of rows) row.getValue('name')
+    change(data)
+    expect(rows.map((row: any) => [row.original, row.getValue('name'), row.getValue('address_city')])).toEqual(people.map((person) => [person, person.name, person.address.city]))
+    expect(table.getRowModel().rows).toHaveLength(people.length)
+  })
+}
+test('the next page goes on where the last one ended when the data array was reversed', () => {
+  const data = numbered(25), all = data.slice(), table = paged({ data, initialState: { pagination: page(0) } })
+  const shown = () => table.getRowModel().rows.map((row: any) => row.original)
+  expect(shown()).toEqual(all.slice(0, 10))
+  data.reverse()
+  table.nextPage()
+  expect(shown()).toEqual(all.slice(10, 20))
+  expect(table.getRowModel().rows.map((row: any) => row.getValue('age'))).toEqual(all.slice(10, 20).map((row: any) => row.age))
+})
+test('rows of replaced data read the rest with the newest column definitions', () => {
+  const upper = (person: any) => person.name.toUpperCase(), lower = (person: any) => person.name.toLowerCase()
+  const table = constructTable({ data: people, columns: [{ id: 'name', accessorFn: upper }] }), [first, second, third] = table.getRowModel().rows
+  first.getValue('name')
+  table.setOptions((old: any) => ({ ...old, data: [], columns: [{ id: 'name', accessorFn: lower }] }))
+  expect([first.getValue('name'), second.getValue('name')]).toEqual(['SMITH', 'åberg'])
+  table.setOptions((old: any) => ({ ...old, columns: [{ id: 'name', accessorFn: upper }, { accessorKey: 'age' }] }))
+  expect([second.getValue('name'), third.getValue('name'), third.getValue('age')]).toEqual(['åberg', 'ADAMS', people[2]!.age])
+})
 test('new column definitions keep the rows and the values that were read', () => {
   const upper = (person: any) => person.name.toUpperCase(), lower = (person: any) => person.name.toLowerCase()
   const table = constructTable({ data: people, columns: [{ id: 'name', accessorFn: upper }, { accessorKey: 'age' }] })

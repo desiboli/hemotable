@@ -1,3 +1,4 @@
+// From TanStack Table 9.3.8, MIT. See LICENSE-TANSTACK.
 // Rows and cells. Each is created when it is first read, and kept until the data changes.
 import type { TableInstance } from './table.ts'
 import type { Cell, CellContext, Column, Row, RowModel, Table, TableOptions } from './types.ts'
@@ -14,6 +15,8 @@ class ReadColumns<TData> {
   readonly #table: Table<TData>
   readonly #rows: number
   readonly #reader: Reader<TData>
+  /** The column definitions that `#now` reads with. */
+  #columns: TableOptions<TData>['columns']
   readonly #now = new Map<string, ColumnValues>()
   /** Read under earlier column definitions, and not asked for since. */
   readonly #before = new Map<string, ColumnValues>()
@@ -22,10 +25,14 @@ class ReadColumns<TData> {
     this.#table = table
     this.#rows = rows
     this.#reader = reader
+    this.#columns = table.options.columns
   }
 
-  /** Undefined for a column that does not exist, or has no values. */
-  get(id: string): ColumnValues | undefined { return this.#now.get(id) ?? this.#find(id) }
+  get(id: string): ColumnValues | undefined {
+    // Asks the table, because the table does not know the rows of replaced data that somebody still holds.
+    if (this.#columns !== this.#table.options.columns) this.#redefine()
+    return this.#now.get(id) ?? this.#find(id)
+  }
 
   #find(id: string): ColumnValues | undefined {
     const column = this.#table.getColumn(id), reader = column?.accessorFn && this.#reader(column)
@@ -36,9 +43,10 @@ class ReadColumns<TData> {
     return values
   }
 
-  redefine(): void {
+  #redefine(): void {
     for (const [id, values] of this.#now) this.#before.set(id, values)
     this.#now.clear()
+    this.#columns = this.#table.options.columns
   }
 }
 
@@ -55,7 +63,8 @@ export class DataRows<TData> {
   #model: RowModel<TData> | undefined
 
   constructor(table: Table<TData>) {
-    const { options } = table, { data } = options
+    // A copy, so that rows keep to their records when somebody edits the array.
+    const { options } = table, data = options.data.slice()
     this.table = table
     this.count = data.length
     this.#options = options
@@ -81,15 +90,13 @@ export class DataRows<TData> {
     return (this.#model = rowModel(rows))
   }
 
+  /**
+   * Undefined for a column that never had values. A column that is gone still returns what was read of it, so whether
+   * there is such a column now is for `table.getColumn(columnId)?.accessorFn` to say.
+   */
   values(columnId: string): ColumnValues | undefined { return this.#values.get(columnId) }
   value(columnId: string, row: number): unknown { return this.values(columnId)?.read(row) }
   uniqueValues(columnId: string, row: number): unknown { return this.#uniqueValues.get(columnId)?.read(row) }
-
-  /** New column definitions decide how to read what was not read yet. */
-  redefine(): void {
-    this.#values.redefine()
-    this.#uniqueValues.redefine()
-  }
 }
 
 /**

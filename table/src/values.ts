@@ -30,7 +30,11 @@ export class ColumnValues {
   }
 
   /** The column definitions changed. Rows that were read keep their value, and the others are read like this, or not at all. */
-  follow(read: Read | undefined): void { this.#read = read }
+  follow(read: Read | undefined): void {
+    // Without a reader, what was noted counts the rows that were not read as undefined. With one, every row was read and kept, so it still holds.
+    if (!this.#read) this.#seen = undefined
+    this.#read = read
+  }
 
   /** The bits of `Kind` for everything in the column. */
   kinds(): number { return this.#look().kinds }

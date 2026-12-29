@@ -41,8 +41,8 @@ export class Pipeline<TData> {
   place(row: Row<TData>): number { return this.#rows.has(row) ? row.index : -1 }
 
   changed(what: 'data' | 'columns' | 'sorting' | 'filters'): void {
-    // As in TanStack, new column definitions change no rows.
-    if (what === 'columns') return this.#data?.redefine()
+    // As in TanStack, new column definitions change no rows. Values that were not read yet follow them by themselves.
+    if (what === 'columns') return
     this.#page = undefined
     if (what === 'data') this.#data = undefined
   }

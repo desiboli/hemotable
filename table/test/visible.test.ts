@@ -44,6 +44,17 @@ test('a setting of a later step may be empty, and its callback may be there', ()
   const table = constructTable({ data: people, columns, state: none, initialState: none, getSubRows: undefined, enableRowSelection: false, onGroupingChange: () => {}, manualGrouping: true, autoResetAll: false, autoResetPageIndex: false, autoResetSorting: false })
   expect(table.getRowModel().rows).toHaveLength(3)
 })
+test('the resting state of column resizing is empty, although it holds a false', () => {
+  const columnResizing = { columnSizingStart: [], deltaOffset: null, deltaPercentage: null, isResizingColumn: false, startOffset: null, startSize: null }
+  expect(constructTable({ data: people, columns, state: { columnResizing }, initialState: { columnResizing } }).getRowModel().rows).toHaveLength(3)
+  expect(() => constructTable({ data: [], columns, state: { columnResizing: { ...columnResizing, isResizingColumn: 'name' } } })).toThrow('columnResizing is not supported yet')
+})
+test('features and atoms are refused, and the error says what to use', () => {
+  expect(() => constructTable({ data: [], columns, features: {} })).toThrow(/every feature is always on.*sortFns, filterFns and aggregationFns/)
+  expect(() => constructTable({ data: [], columns, atoms: {} })).toThrow(/state.*on…Change/)
+  const table = constructTable({ data: people, columns, features: undefined, atoms: undefined })
+  expect(() => table.setOptions((old: any) => ({ ...old, atoms: {} }))).toThrow(/atoms/)
+})
 test('a refused change leaves the table as it was', () => {
   const table = constructTable({ data: people, columns })
   expect(() => table.setOptions({ data: [], columns, state: { grouping: ['name'] } })).toThrow('grouping is not supported yet')

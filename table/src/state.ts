@@ -31,18 +31,24 @@ const isPlain = (value: unknown): value is Plain => {
   return Array.isArray(value) || proto === Object.prototype || proto === null
 }
 
-/** Nothing, or lists of nothing, as in `{ top: [], bottom: [] }`. */
-const isEmpty = (value: unknown): boolean =>
-  value === undefined || value === null || value === '' || (isPlain(value) && Object.values(value).every(isEmpty))
+/** What TanStack has and we leave out for good, with what to use instead. */
+const never: Record<string, string> = {
+  features: "every feature is always on, and sortFns, filterFns and aggregationFns go straight into the table's options",
+  atoms: 'use state and the on…Change options, such as onPaginationChange',
+}
 
-/** Throws if the options ask for something that we do not have yet. */
-export function refuseLater(options: TableOptions<any>): void {
-  const refuse = (settings: object | undefined, asks: (value: unknown) => boolean) => {
-    for (const [name, value] of Object.entries(settings ?? {})) if (later.has(name) && asks(value)) throw new Error(`${name} is not supported yet`)
+/** Whether a value asks for nothing, as `false` and `{ top: [], bottom: [] }` do. For visibility it is `true` that asks for nothing. */
+const isEmpty = (value: unknown, nothing: boolean): boolean =>
+  value === undefined || value === null || value === '' || value === nothing || (isPlain(value) && Object.values(value).every((inner) => isEmpty(inner, nothing)))
+
+/** Throws if the options ask for something that we do not have. */
+export function checkOptions(options: TableOptions<any>): void {
+  for (const name in never) if ((options as unknown as Plain)[name] !== undefined) throw new Error(`There is no ${name} option: ${never[name]}.`)
+  for (const settings of [options, options.state, options.initialState]) {
+    for (const [name, value] of Object.entries(settings ?? {})) {
+      if (later.has(name) && !isEmpty(value, name === 'columnVisibility')) throw new Error(`${name} is not supported yet`)
+    }
   }
-  refuse(options, (value) => value !== false && !isEmpty(value))
-  refuse(options.state, (value) => !isEmpty(value))
-  refuse(options.initialState, (value) => !isEmpty(value))
 }
 
 export const functionalUpdate = <T>(updater: Updater<T>, old: T): T => (typeof updater === 'function' ? (updater as (old: T) => T)(old) : updater)

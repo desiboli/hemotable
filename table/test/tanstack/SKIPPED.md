@@ -1,6 +1,6 @@
 # TanStack's tests that we skip
 
-TanStack Table 9.3.8 has 127 tests in the files below. 95 are translated and 32 are skipped. The reasons are:
+TanStack Table 9.3.8 has 127 tests in the files below. 97 are translated and 30 are skipped. The reasons are:
 
 - **nested rows:** needs `getSubRows`, `subRows` or expanding, which come in a later step.
 - **grouping:** comes in a later step.
@@ -10,7 +10,7 @@ TanStack Table 9.3.8 has 127 tests in the files below. 95 are translated and 32 
 |---|---|---|---|
 | `implementation/core/row-models/createCoreRowModel.test.ts` | 18 | 7 | 11 |
 | `unit/core/columns/coreColumnsFeature.utils.test.ts` | 16 | 14 | 2 |
-| `unit/core/rows/coreRowsFeature.utils.test.ts` | 21 | 15 | 6 |
+| `unit/core/rows/coreRowsFeature.utils.test.ts` | 21 | 17 | 4 |
 | `unit/core/cells/coreCellsFeature.utils.test.ts` | 4 | 4 | 0 |
 | `unit/features/row-pagination/rowPaginationFeature.utils.test.ts` | 52 | 46 | 6 |
 | `implementation/features/row-pagination/createPaginatedRowModel.test.ts` | 16 | 9 | 7 |
@@ -46,8 +46,6 @@ TanStack Table 9.3.8 has 127 tests in the files below. 95 are translated and 32 
 | memoizes the deepest structural sub-row depth on the table | nested rows |
 | returns zero for flat and empty row models | nested rows: `getMaxSubRowDepth` |
 | row_getLeafRows should flatten all descendants | nested rows |
-| row_getParentRow should return the direct parent or undefined | nested rows |
-| row_getParentRows should collect ancestors from root to parent | nested rows |
 
 ## rowPaginationFeature.utils
 
@@ -79,5 +77,6 @@ All six are in `table_autoResetPageIndex`.
 These count as translated. What is missing has to be added with nested rows, except for the last one.
 
 - coreRowsFeature.utils, "should find rows by id, including nested rows": the flat half, as "should find rows by id".
+- coreRowsFeature.utils, "row_getParentRow should return the direct parent or undefined" and "row_getParentRows should collect ancestors from root to parent": the half about a root row, which has none.
 - createCoreRowModel, "should reference the same row objects as flatRows", and createPaginatedRowModel, "should pass through the whole pre-model rowsById map, not just the page": on flat data.
 - coreRowsFeature.utils, "should reuse cell instances across calls": without the line that expects two arrays, which only holds for the static function that TanStack's test calls.

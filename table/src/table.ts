@@ -3,7 +3,7 @@ import { Columns } from './columns.ts'
 import * as pagination from './features/pagination.ts'
 import { Pipeline } from './pipeline.ts'
 import { rowId } from './rows.ts'
-import { Store, cloneState, functionalUpdate, refuseLater } from './state.ts'
+import { Store, cloneState, functionalUpdate, checkOptions } from './state.ts'
 import type { Column, ColumnDef, PaginationMethods, Row, RowModel, Table, TableOptions, TableState, Updater } from './types.ts'
 
 /** The table as this package sees it. The features add their methods below. */
@@ -17,7 +17,7 @@ export class TableInstance<TData> implements Table<TData> {
   #defaultColumn: { from: TableOptions<TData>['defaultColumn']; def: Partial<ColumnDef<TData>> } | undefined
 
   constructor(options: TableOptions<TData>) {
-    refuseLater(options)
+    checkOptions(options)
     // Apps take methods off their table, as in `const { nextPage } = table`. Assigning this many would make the table slow.
     for (const [name, method] of methods) Object.defineProperty(this, name, { value: method.bind(this), configurable: true, enumerable: true, writable: true })
     this.options = { ...options }
@@ -28,7 +28,7 @@ export class TableInstance<TData> implements Table<TData> {
 
   setOptions(updater: Updater<TableOptions<TData>>): void {
     const old = this.options, options = { ...old, ...functionalUpdate(updater, old), initialState: old.initialState! }
-    refuseLater(options)
+    checkOptions(options)
     this.options = options
     if (options.data !== old.data) this._pipeline.changed('data')
     if (options.columns !== old.columns) {

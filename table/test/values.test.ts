@@ -39,3 +39,11 @@ test('a new reader serves the rows that were not read', () => {
   values.follow(undefined)
   expect([values.read(0), values.read(1)]).toEqual(['a', 1])
 })
+test('kinds, numbers and missing describe what the newest reader gives', () => {
+  const values = of(5, 6)
+  values.read(0)
+  values.follow(undefined)
+  expect([values.kinds(), [...values.numbers()], [...values.missing()!]]).toEqual([number | missing, [5, 0], [0, 1]])
+  values.follow(() => true)
+  expect([values.kinds(), [...values.numbers()], values.missing(), values.read(1)]).toEqual([number | boolean, [5, 1], undefined, true])
+})

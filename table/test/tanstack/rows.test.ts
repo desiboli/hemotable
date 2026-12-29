@@ -113,6 +113,20 @@ describe('table.getRowId', () => {
   })
 })
 
+describe('row relationships', () => {
+  test('row_getParentRow should return undefined for a root row', () => {
+    expect(makeTable(1).getRow('0').getParentRow()).toBeUndefined()
+  })
+
+  test('row_getParentRows should return nothing for a root row', () => {
+    expect(makeTable(2).getRow('1').getParentRows()).toEqual([])
+  })
+
+  test('row_getLeafRows should return nothing for a row without sub-rows', () => {
+    expect(makeTable(1).getRow('0').getLeafRows()).toEqual([])
+  })
+})
+
 describe('table.getRow', () => {
   test('should find rows by id', () => {
     const table = makeTable(3)
