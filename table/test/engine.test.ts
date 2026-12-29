@@ -124,6 +124,19 @@ test('long columns that mix scripts give the answers of plain JavaScript', () =>
     }
   }
 })
+test('a column that is ASCII until its last row is copied right, and what was copied before that row is given back', () => {
+  const rows = 10_000, words = Array.from({ length: rows }, (_, i) => (i === rows - 1 ? 'Åsa' : `Name ${i % 10}`)), t = new EngineTable(rows)
+  for (const fold of [true, false]) {
+    expect(t.setText(0, (i) => words[i]!, fold)).toBe(true)
+    t.findText(0, 0, fold ? 'åsa' : 'Åsa'); t.filter([0])
+    expect([...t.window('filtered', 0, rows)]).toEqual([rows - 1])
+    t.findText(0, 0, fold ? 'name 7' : 'Name 7')
+    expect(t.filter([0])).toBe(1000)
+  }
+  const before = memoryBytes()
+  for (let i = 0; i < 200; i++) t.setText(0, (row) => words[row]!, true)
+  expect(memoryBytes()).toBe(before)
+})
 test('half a character is refused wherever it stands', () => {
   const accepts = (...words: Array<string>) => new EngineTable(words.length).setText(0, (i) => words[i]!, true)
   expect(accepts('a\uD83Db')).toBe(false)

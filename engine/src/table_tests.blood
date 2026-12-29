@@ -299,3 +299,19 @@ test "a slot or mark of 65536 or more is refused" {
     assert mark_find(mut t, 65536u32, 0u32, bytes, 0u32) == NOT_FOUND
     assert t.texts.len() == 65536 && t.ranks.len() == 0 && t.marks.len() == 0
 }
+
+test "every byte is copied right, wherever it is in a text of any length" {
+    let bytes = Vec.filled(300u64, 0u8)
+    for i: u64 in 0..300 { bytes[i] = ((i * 7) & 0xff).to_u8() }
+    for fold in [false, true] {
+        for n: u64 in 0..300 {
+            let copy = Vec.filled(n, 0u8)
+            copy_bytes(bytes[0..n], mut copy, fold)
+            for i: u64 in 0..n {
+                let c = bytes[i]
+                let wanted = if c == 0xeeu8 { 0xf8u8 } else if c == 0xefu8 { 0xf9u8 } else if fold && c >= 65u8 && c <= 90u8 { c + 32u8 } else { c }
+                assert copy[i] == wanted
+            }
+        }
+    }
+}

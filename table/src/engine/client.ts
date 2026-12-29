@@ -4,6 +4,8 @@ import { type EngineExports, LostTable, engine, running, stop } from './instance
 export interface SortKey { slot: number; desc: boolean; missingFirst: boolean }
 type Call = Exclude<keyof EngineExports, 'memory' | 'blood_alloc' | 'blood_free' | 'ht_open' | 'ht_table_new'>
 type Column = Uint8Array | Uint32Array | Float64Array
+/** What a call returns instead of running if it was given text that is not ASCII. */
+const NOT_ASCII = -1
 
 const encoder = new TextEncoder()
 const none = new Uint8Array(0)
@@ -45,32 +47,44 @@ export class EngineTable {
    * a surrogate pair, which UTF-8 cannot hold.
    */
   setText(slot: number, read: (row: number) => string, fold: boolean): boolean {
-    const rows = this.#rows, ends = new Uint32Array(rows + 1), parts: Array<Uint8Array> = []
-    let units = 0, ascii = true
+    const rows = this.#rows, ends = new Uint32Array(rows + 1), parts: Array<string> = [], flags = +fold
+    let units = 0
     for (let from = 0; from < rows; from += BATCH) {
-      const to = Math.min(rows, from + BATCH), start = units
+      const to = Math.min(rows, from + BATCH)
       let text = ''
       for (let i = from; i < to; i++) { const value = read(i); text += value; units += value.length; ends[i + 1] = units }
+      parts.push(text)
+    }
+    // The engine lower-cases ASCII itself.
+    if (this.#call('ht_text_set', slot, parts, ends, flags) !== NOT_ASCII) return true
+
+    const encoded: Array<Uint8Array> = []
+    let from = 0, start = 0
+    units = 0
+    for (const text of parts) {
+      const to = Math.min(rows, from + BATCH)
       let part = encoder.encode(text)
-      if (part.length !== text.length) {
-        ascii = false
+      // A batch of ASCII is right as it is, unless lower-casing gave an earlier one another length.
+      if (part.length === text.length && units === start) units += text.length
+      else {
         // Two halves in neighboring rows look whole in `text`. The first of them then ends its row.
         if (!text.isWellFormed()) return false
         for (let i = from; i < to; i++) if ((text.charCodeAt(ends[i + 1]! - start - 1) & 0xfc00) === 0xd800) return false
         if (fold) {
           let lower = '', end = 0
-          units = start
           for (let i = from; i < to; i++) {
             const value = text.slice(end, end = ends[i + 1]! - start).toLowerCase()
             lower += value; units += value.length; ends[i + 1] = units
           }
           part = encoder.encode(lower)
-        }
+        } else units += text.length
       }
-      parts.push(part)
+      encoded.push(part)
+      start += text.length
+      from = to
     }
-    // 1 lower-cases ASCII, 2 says that `ends` counts UTF-16 units and not bytes.
-    this.#call('ht_text_set', slot, parts, ends, (fold ? 1 : 0) | (ascii ? 0 : 2))
+    // 2 says that `ends` counts UTF-16 units and not bytes.
+    this.#call('ht_text_set', slot, encoded, ends, flags | 2)
     return true
   }
 
@@ -121,21 +135,28 @@ export class EngineTable {
     return running
   }
 
-  /** Copies arrays into engine memory for the length of one call, which gets the address and length of each. */
-  #call(name: Call, ...args: Array<number | Column | Array<Uint8Array>>): number {
+  /**
+   * Copies arrays into engine memory for the length of one call, which gets the address and length of each. A list is
+   * copied as one array. Its strings must be ASCII, and are written there without a copy in between.
+   */
+  #call(name: Call, ...args: Array<number | Column | ReadonlyArray<string | Uint8Array>>): number {
     const { x, handle } = this.#engine(), passed: Array<number> = [], lent: Array<[at: number, bytes: number]> = []
     try {
       for (const arg of args) {
         if (typeof arg === 'number') { passed.push(arg); continue }
-        const parts = Array.isArray(arg) ? arg : [arg]
+        const parts = Array.isArray(arg) ? arg as Array<string | Uint8Array> : [arg as Column]
         let bytes = 0, length = 0
-        for (const part of parts) { bytes += part.byteLength; length += part.length }
+        for (const part of parts) { bytes += typeof part === 'string' ? part.length : part.byteLength; length += part.length }
         if (!bytes) { passed.push(0, 0); continue }
         let at = alloc(x, bytes)
         lent.push([at, bytes])
         passed.push(at, length)
         const memory = new Uint8Array(x.memory.buffer)
-        for (const part of parts) { memory.set(new Uint8Array(part.buffer, part.byteOffset, part.byteLength), at); at += part.byteLength }
+        for (const part of parts) {
+          if (typeof part !== 'string') { memory.set(new Uint8Array(part.buffer, part.byteOffset, part.byteLength), at); at += part.byteLength; continue }
+          // Any other character takes more bytes than it has units, so the text does not fit.
+          if (encoder.encodeInto(part, memory.subarray(at, at += part.length)).read < part.length) return NOT_ASCII
+        }
       }
       return checked(name, x[name](handle, this.#table, ...passed))
     } finally { for (const [at, bytes] of lent) x.blood_free(at, bytes) }

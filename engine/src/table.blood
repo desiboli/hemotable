@@ -34,13 +34,20 @@ pub fn new_table(rows: u32) -> Table {
 @overflow(wrap)
 priv fn raise_lead(c: u8) -> u8 { if c == 0xeeu8 || c == 0xefu8 { c + 10u8 } else { c } }
 
-/// One pass per job over plain slices, so that each loop can use SIMD.
+/// Written with vectors, because the compiler makes none when it builds for size.
 @overflow(wrap)
 priv fn copy_bytes(from: [u8], mut to: [u8], fold: bool) {
     let n = from.len
     if to.len != n { return }
-    if fold { for i: u64 in 0..n { to[i] = raise_lead(lower(from[i])) } }
-    else { for i: u64 in 0..n { to[i] = raise_lead(from[i]) } }
+    let at: u64 = 0
+    while at + 16 <= n {
+        let v = std.simd.u8x16.load_slice(from, at)
+        if fold { v = std.simd.u8x16.to_ascii_lower(v) }
+        v = v + std.simd.boolx16.select_u8(std.simd.u8x16.in_range(v, 0xeeu8, 0xefu8), 10u8, 0u8)
+        std.simd.u8x16.store_slice(v, mut to, at)
+        at += 16
+    }
+    for i: u64 in at..n { to[i] = raise_lead(if fold { lower(from[i]) } else { from[i] }) }
 }
 
 /// Whether `ends` starts at 0 and never decreases.
