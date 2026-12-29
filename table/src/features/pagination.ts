@@ -5,8 +5,11 @@ import type { PaginationMethods, PaginationState } from '../types.ts'
 
 export const getDefaultPaginationState = (): PaginationState => ({ pageIndex: 0, pageSize: 10 })
 
-/** Without pages, every row is on one page. */
-const shown = (table: TableInstance<any>): PaginationState => table.store.state.pagination ?? { pageIndex: 0, pageSize: Infinity }
+/** Without pages, every row is on one page. As in TanStack, an index or a size that is missing counts as the default here, but not for the rows shown. */
+function shown({ store }: TableInstance<any>): PaginationState {
+  const { pagination } = store.state
+  return pagination ? { pageIndex: pagination.pageIndex ?? 0, pageSize: pagination.pageSize ?? 10 } : { pageIndex: 0, pageSize: Infinity }
+}
 
 export const tableMethods: PaginationMethods & ThisType<TableInstance<any>> = {
   setPagination(updater) {
@@ -25,7 +28,7 @@ export const tableMethods: PaginationMethods & ThisType<TableInstance<any>> = {
   autoResetPageIndex() {
     const { autoResetAll, autoResetPageIndex, manualPagination } = this.options
     // Whoever owns the page may load rows for each change, so the first page is not set again.
-    if ((autoResetAll ?? autoResetPageIndex ?? !manualPagination) && shown(this).pageIndex) this.resetPageIndex(true)
+    if ((autoResetAll ?? autoResetPageIndex ?? !manualPagination) && shown(this).pageIndex !== 0) this.resetPageIndex(true)
   },
   resetPageIndex(defaultState) {
     this.setPageIndex(defaultState ? 0 : (this.initialState.pagination?.pageIndex ?? 0))

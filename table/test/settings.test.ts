@@ -20,6 +20,13 @@ test('subscribers hear about controlled values too', () => {
   table.setOptions((old: any) => ({ ...old, state: { pagination: page(2) } }))
   expect(seen).toEqual([2])
 })
+test('an observer hears about changes as a function does', () => {
+  const observer = { seen: [] as Array<number>, next(state: any) { this.seen.push(state.pagination.pageIndex) } }, table = paged(), { unsubscribe } = table.store.subscribe(observer)
+  // One without `next` hears nothing.
+  table.store.subscribe({ error: () => {}, complete: () => {} })
+  table.nextPage(); unsubscribe(); table.nextPage()
+  expect([observer.seen, table.store.state.pagination.pageIndex]).toEqual([[2], 3])
+})
 // Not TanStack's answer: it notifies for controlled values whenever the object is a new one.
 test('a value equal to the current one notifies nobody', () => {
   const table = paged(), before = table.store.state, seen = heard(table)
@@ -116,6 +123,21 @@ test('reset tells everyone once, also when nothing is different, because filters
 })
 test('a partly given page gets the defaults for the rest', () => {
   expect(paged({ initialState: { pagination: { pageSize: 20 } } }).store.state.pagination).toEqual(page(0, 20))
+})
+const first20 = Array.from({ length: 20 }, (_, i) => i).join(' ')
+test.each<[string, object, { rows: string; pages: number; can: Array<boolean>; last: object; next: object }]>([
+  ['a size that is undefined', { pageIndex: 1, pageSize: undefined }, { rows: '', pages: 3, can: [true, true, true], last: { pageIndex: 2 }, next: { pageIndex: 2 } }],
+  ['a size that is null', { pageIndex: 0, pageSize: null }, { rows: '', pages: 3, can: [false, true, true], last: { pageIndex: 2 }, next: { pageIndex: 1 } }],
+  ['no index', { pageSize: 20 }, { rows: '', pages: 2, can: [false, true, true], last: { pageIndex: 1 }, next: { pageIndex: NaN } }],
+  ['an index that is null', { pageIndex: null, pageSize: 20 }, { rows: first20, pages: 2, can: [false, true, true], last: { pageIndex: 1 }, next: { pageIndex: 1 } }],
+  ['no index and every row on one page', { pageSize: Infinity }, { rows: '', pages: 1, can: [false, false, false], last: { pageIndex: 0 }, next: { pageIndex: NaN } }],
+])('a controlled page with %s counts and shows as in TanStack', (_, pagination, { rows, pages, can, last, next }) => {
+  const asked: Array<unknown> = [], onPaginationChange = (updater: any) => asked.push(updater(pagination))
+  const table = constructTable({ data: numbered(25), columns, state: { pagination }, onPaginationChange })
+  expect([ids(table), table.getPageCount(), table.getPageOptions().length]).toEqual([rows, pages, pages])
+  expect([table.getCanPreviousPage(), table.getCanNextPage(), table.getCanLastPage()]).toEqual(can)
+  table.lastPage(); table.nextPage()
+  expect(asked).toEqual([{ ...pagination, ...last }, { ...pagination, ...next }])
 })
 test('setOptions adds to the options and keeps the first initialState', () => {
   const table = paged({ meta: { a: 1 } }), { initialState } = table.options

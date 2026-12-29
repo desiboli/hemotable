@@ -110,7 +110,8 @@ export class Pipeline<TData> {
       }
       throw new Error('Every read of the table set new data, so it never ends. Do not set data in an accessor, a filter function or a sort function.')
     } catch (error) {
-      // Any option may repair a sort, so the next read looks at all of them again. What the filters made was made without an error.
+      // Any option may repair a sort, so the next read looks at all of them again. Only another `getRowId` counts from the next
+      // data, as in TanStack. What the filters made was made without an error.
       for (const order of this.#orders) if (order) order.given = undefined
       this.#failed()
       throw error
@@ -142,7 +143,7 @@ export class Pipeline<TData> {
       const order = this.#sorted()
       if (!(order.passing ?? source).length) return this.#model(source, order)
       if (order.page?.cut === cut) return order.page.model
-      const { pageIndex, pageSize } = cut, from = pageIndex ? pageIndex * pageSize : 0
+      const { pageIndex, pageSize } = cut, from = pageIndex === 0 ? 0 : pageIndex * pageSize
       const model = rowModel(this.#cut(source, order, from, from + pageSize), () => this.#filtered(source, order.passing), true)
       // It is empty if user code set new data meanwhile, and the order may go on with that.
       if (source === this.#rows) order.page = { cut, model }

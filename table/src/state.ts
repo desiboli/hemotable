@@ -1,6 +1,6 @@
 // From TanStack Table 9.3.8, MIT. See LICENSE-TANSTACK.
 // The settings of a table: who owns each one, how it changes and who hears about it.
-import type { OnChangeFn, TableOptions, TableState, TableStore, Updater } from './types.ts'
+import type { Observer, OnChangeFn, TableOptions, TableState, TableStore, Updater } from './types.ts'
 
 /**
  * What TanStack has and we do not have yet. The step that adds one takes its name out.
@@ -73,7 +73,7 @@ function same(a: unknown, b: unknown, depth = 3, byTime = false): boolean {
   return keys.length === keysOf(b).length && keys.every((key) => isShown(b, key) && same(a[key], b[key], depth - 1, byTime))
 }
 
-interface Listener { fn: (state: TableState) => void; seen: TableState; busy: boolean }
+interface Listener { next: ((state: TableState) => void) | undefined; seen: TableState; busy: boolean }
 
 export class Store implements TableStore {
   readonly #initial: TableState
@@ -98,8 +98,9 @@ export class Store implements TableStore {
    */
   get given(): TableState { return this.#given }
 
-  subscribe(fn: (state: TableState) => void): { unsubscribe(): void } {
-    const listener = { fn, seen: this.#state, busy: false }
+  subscribe(observerOrFn: Observer<TableState> | ((state: TableState) => void)): { unsubscribe(): void } {
+    const next = typeof observerOrFn === 'object' ? observerOrFn.next?.bind(observerOrFn) : observerOrFn?.bind(undefined)
+    const listener = { next, seen: this.#state, busy: false }
     this.#listeners.add(listener)
     return { unsubscribe: () => { this.#listeners.delete(listener) } }
   }
@@ -140,7 +141,7 @@ export class Store implements TableStore {
       if (listener.busy || listener.seen === this.#state) continue
       listener.seen = this.#state
       listener.busy = true
-      try { listener.fn(this.#state) } finally { listener.busy = false }
+      try { listener.next?.(this.#state) } finally { listener.busy = false }
     }
   }
 }

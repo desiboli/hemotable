@@ -94,9 +94,15 @@ export interface TableState {
   pagination?: PaginationState
 }
 
+/** Hears of each new value in `next`. The other two are never called, and are here so that any observer fits. */
+export interface Observer<T> {
+  next?: (value: T) => void
+  error?: (error: unknown) => void
+  complete?: () => void
+}
 export interface TableStore {
   readonly state: TableState
-  subscribe(fn: (state: TableState) => void): { unsubscribe(): void }
+  subscribe(observerOrFn: Observer<TableState> | ((state: TableState) => void)): { unsubscribe(): void }
 }
 
 export interface TableOptions<TData> {
