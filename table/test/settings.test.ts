@@ -1,0 +1,145 @@
+import { columns, ids, numbered, people } from './helpers.ts'
+import { callsOf, constructTable, expect, test, vi } from './table.ts'
+
+const page = (pageIndex: number, pageSize = 10) => ({ pageIndex, pageSize })
+const paged = (options: object = {}) => constructTable({ data: numbered(45), columns, initialState: { pagination: page(1) }, ...options })
+const heard = (table: any) => { const seen: Array<number> = []; table.store.subscribe((state: any) => seen.push(state.pagination.pageIndex)); return seen }
+
+test('a controlled value that is undefined falls back to initialState', () => {
+  expect(paged({ state: { pagination: undefined } }).store.state.pagination).toEqual(page(1))
+})
+test('when the owner lets go of a setting, its last value stays', () => {
+  const table = paged({ state: { pagination: page(3) } })
+  table.setOptions((old: any) => ({ ...old, state: undefined }))
+  expect(table.store.state.pagination).toEqual(page(3))
+  table.nextPage()
+  expect(table.store.state.pagination).toEqual(page(4))
+})
+test('subscribers hear about controlled values too', () => {
+  const table = paged({ state: { pagination: page(1) } }), seen = heard(table)
+  table.setOptions((old: any) => ({ ...old, state: { pagination: page(2) } }))
+  expect(seen).toEqual([2])
+})
+// Not TanStack's answer: it notifies for `reset` and for controlled values whenever the object is a new one.
+test('a value equal to the current one notifies nobody', () => {
+  const table = paged(), before = table.store.state, seen = heard(table)
+  table.setPagination(page(1)); table.setPageIndex(1); table.reset()
+  table.setOptions((old: any) => ({ ...old, state: { pagination: page(1) } }))
+  expect(seen).toEqual([])
+  expect(table.store.state).toBe(before)
+})
+test('a subscriber that changes a setting is not called for that, and the others get only the newest value', () => {
+  const table = paged(), first: Array<number> = [], second: Array<number> = []
+  table.store.subscribe((state: any) => { first.push(state.pagination.pageIndex); if (state.pagination.pageIndex === 2) table.setPageIndex(4) })
+  table.store.subscribe((state: any) => second.push(state.pagination.pageIndex))
+  table.nextPage()
+  expect([first, second]).toEqual([[2], [4]])
+  table.previousPage()
+  expect([first, second]).toEqual([[2, 3], [4, 3]])
+})
+test('reset returns to initialState, and the caller may reuse the objects it passed', () => {
+  const initialState = { pagination: page(1) }, table = paged({ initialState })
+  initialState.pagination.pageIndex = 9
+  table.setPagination(page(3, 5)); table.reset()
+  expect(table.store.state.pagination).toEqual(page(1))
+  expect(table.initialState.pagination).toEqual(page(1))
+})
+test('a partly given page gets the defaults for the rest', () => {
+  expect(paged({ initialState: { pagination: { pageSize: 20 } } }).store.state.pagination).toEqual(page(0, 20))
+})
+test('setOptions adds to the options and keeps the first initialState', () => {
+  const table = paged({ meta: { a: 1 } }), { initialState } = table.options
+  table.setOptions({ data: numbered(3), initialState: { pagination: page(7) } })
+  expect([table.options.meta, table.options.data.length, table.options.columns === columns]).toEqual([{ a: 1 }, 3, true])
+  expect(table.options.initialState).toBe(initialState)
+})
+test('table methods work without their table', () => {
+  const { nextPage, getRowModel, setOptions } = paged()
+  nextPage()
+  expect(getRowModel().rows[0].index).toBe(20)
+  setOptions((old: any) => ({ ...old, data: numbered(21) }))
+  expect(getRowModel().rows).toHaveLength(1)
+})
+
+test('a row keeps the data it was made from', () => {
+  const table = constructTable({ data: people, columns })
+  const row = table.getRow('0'), model = table.getRowModel()
+  table.setOptions((old: any) => ({ ...old, data: [{ name: 'new', age: 1 }] }))
+  expect([row.getValue('name'), row.getValue('initial'), row.getDisplayIndex()]).toEqual(['Smith', 'S', -1])
+  expect(model.flatRows.map((r: any) => r.id)).toEqual(['0', '1', '2'])
+  expect(Object.keys(model.rowsById)).toEqual(['0', '1', '2'])
+  expect(table.getRow('0').getValue('name')).toBe('new')
+})
+test('new column definitions keep the rows and the values that were read', () => {
+  const upper = (person: any) => person.name.toUpperCase(), lower = (person: any) => person.name.toLowerCase()
+  const table = constructTable({ data: people, columns: [{ id: 'name', accessorFn: upper }, { accessorKey: 'age' }] })
+  const model = table.getRowModel(), [first, second] = model.rows, before = first.getAllCells()
+  expect([first.getValue('name'), first.getValue('city')]).toEqual(['SMITH', undefined])
+  table.setOptions((old: any) => ({ ...old, columns: [{ id: 'name', accessorFn: lower }, { id: 'city', accessorKey: 'address.city' }] }))
+  expect(table.getRowModel()).toBe(model)
+  expect([first.getValue('name'), second.getValue('name'), first.getValue('city')]).toEqual(['SMITH', 'åberg', 'Oslo'])
+  expect(first.getAllCells().map((cell: any) => cell.id)).toEqual(['0_name', '0_city'])
+  expect(first.getAllCells()[0]).not.toBe(before[0])
+  table.setOptions((old: any) => ({ ...old, columns: [] }))
+  expect([first.getValue('name'), model.rows[2].getValue('name')]).toEqual(['SMITH', undefined])
+  table.setOptions((old: any) => ({ ...old, columns: [{ id: 'name', accessorFn: upper }] }))
+  expect(model.rows[2].getValue('name')).toBe('ADAMS')
+})
+test('a value that was read stays when the data is changed in place', () => {
+  const data = [{ name: 'a' }, { name: 'b' }], table = constructTable({ data, columns: [{ accessorKey: 'name' }] })
+  const [first, second] = table.getRowModel().rows
+  first.getValue('name')
+  data[0]!.name = data[1]!.name = 'new'
+  expect([first.getValue('name'), second.getValue('name')]).toEqual(['a', 'new'])
+  table.setOptions((old: any) => ({ ...old, columns: [] }))
+  expect([first.getValue('name'), second.getValue('name')]).toEqual(['a', 'new'])
+})
+test('undefined from an accessor is kept like any other value', () => {
+  const accessorFn = vi.fn()
+  const table = constructTable({ data: people, columns: [{ id: 'x', accessorFn }] }), row = table.getRow('1')
+  expect([row.getValue('x'), row.getValue('x'), row.getUniqueValues('x')]).toEqual([undefined, undefined, [undefined]])
+  expect(callsOf(accessorFn)).toEqual([[people[1], 1]])
+})
+test('ids that every object has are ordinary ids', () => {
+  const names = ['__proto__', 'constructor', 'toString']
+  const table = constructTable({ data: names, columns: names.map((id) => ({ id, accessorFn: (row: string) => `${row} ${id}` })), getRowId: (row: string) => row })
+  for (const name of names) {
+    expect(table.getColumn(name).id).toBe(name)
+    expect(table.getRow(name).getValue(name)).toBe(`${name} ${name}`)
+    expect(table.getRow(name).getAllCellsByColumnId()[name].id).toBe(`${name}_${name}`)
+  }
+  expect([table.getColumn('valueOf'), table.getRow('toString').getValue('valueOf')]).toEqual([undefined, undefined])
+  expect(() => table.getRow('valueOf')).toThrow()
+})
+test('getRowId gets the row and its index, and columns the row and its index', () => {
+  const getRowId = vi.fn(), table = constructTable({ data: people, columns, getRowId })
+  expect(ids(table)).toBe('0 1 2')
+  expect(callsOf(getRowId)[2]).toEqual([people[2], 2, undefined])
+})
+test('rows and cells work behind a proxy, and in JSON', () => {
+  const wrap = (value: any) => new Proxy(value, { get: (target, key, receiver) => Reflect.get(target, key, receiver) })
+  const table = constructTable({ data: people, columns }), row = table.getRow('1'), [cell] = row.getAllCells(), proxy = wrap(row)
+  expect([proxy.getValue('name'), proxy.getAllCells()[0] === cell, proxy.getUniqueValues('age'), wrap(cell).getContext().getValue()]).toEqual(['åberg', true, [25], 'åberg'])
+  expect(wrap(cell.column).getLeafColumns()).toHaveLength(1)
+  expect(JSON.parse(JSON.stringify(cell))).toMatchObject({ id: '1_name', row: { id: '1', index: 1, original: people[1] }, column: { id: 'name' } })
+  expect([row.table === table, cell.table === table, cell.column.table === table]).toEqual([true, true, true])
+})
+test('a column needs an id', () => {
+  const read = (column: object) => () => constructTable({ data: [], columns: [column] }).getAllColumns()
+  expect(read({ accessorFn: () => 1 })).toThrow()
+  expect(read({ header: () => 'x' })).toThrow()
+  expect(constructTable({ data: [], columns: [{ header: 'Name' }, { accessorKey: 'a.b.c' }, { accessorKey: 0 }] }).getAllColumns().map((column: any) => column.id)).toEqual(['Name', 'a_b_c', '0'])
+})
+test('a page lists a repeated row id once in flatRows', () => {
+  const table = paged({ getRowId: (_: any, i: number) => 'abac'[i % 4], initialState: { pagination: page(0, 4) } })
+  expect([ids(table), table.getRowModel().flatRows.map((row: any) => row.id).join(' ')]).toEqual(['a b a c', 'a b c'])
+  expect(table.getRowModel().flatRows[0]).toBe(table.getRowModel().rows[0])
+})
+test('manual pages can be switched on and off', () => {
+  const table = paged({ manualPagination: true })
+  expect(table.getPaginatedRowModel()).toBe(table.getPrePaginatedRowModel())
+  table.setOptions((old: any) => ({ ...old, manualPagination: false }))
+  expect(table.getRowModel().rows).toHaveLength(10)
+  table.setOptions((old: any) => ({ ...old, manualPagination: true }))
+  expect(table.getRowModel().rows).toHaveLength(45)
+})

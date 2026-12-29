@@ -1,0 +1,130 @@
+// From TanStack Table 9.3.8, MIT. See LICENSE-TANSTACK.
+// The settings of a table: who owns each one, how it changes and who hears about it.
+import type { OnChangeFn, TableOptions, TableState, TableStore, Updater } from './types.ts'
+
+/**
+ * What TanStack has and we do not have yet. The step that adds one takes its name out.
+ * Not here are `on…Change`, `manual…` and `autoReset…`: they are about work that we do not do, so leaving it undone is right.
+ */
+const later = new Set([
+  'sorting', 'enableSorting', 'enableMultiSort', 'enableSortingRemoval', 'enableMultiRemove', 'isMultiSortEvent', 'maxMultiSortColCount', 'sortDescFirst', 'sortFns',
+  'columnFilters', 'enableFilters', 'enableColumnFilters', 'filterFns',
+  'globalFilter', 'enableGlobalFilter', 'getColumnCanGlobalFilter', 'globalFilterFn',
+  'getSubRows', 'filterFromLeafRows', 'maxLeafRowFilterDepth',
+  'expanded', 'enableExpanding', 'getIsRowExpanded', 'getRowCanExpand', 'paginateExpandedRows',
+  'grouping', 'enableGrouping', 'groupedColumnMode', 'aggregationFns',
+  'rowSelection', 'enableRowSelection', 'enableMultiRowSelection', 'enableSubRowSelection', 'enableRowRangeSelection', 'isRowRangeSelectionEvent',
+  'rowPinning', 'enableRowPinning', 'keepPinnedRows',
+  'columnOrder',
+  'columnVisibility', 'enableHiding',
+  'columnPinning', 'enableColumnPinning',
+  'columnSizing',
+  'columnResizing', 'enableColumnResizing', 'columnResizeMode', 'columnResizeDirection',
+  'cellSelection', 'enableCellSelection', 'enableCellRangeSelection', 'enableCellSelectionDrag', 'enableMultiCellRangeSelection', 'isCellRangeSelectionEvent', 'isMultiCellRangeSelectionEvent',
+  'enableCellSpanning',
+])
+
+type Plain = Record<string, unknown>
+const isPlain = (value: unknown): value is Plain => {
+  if (typeof value !== 'object' || value === null) return false
+  const proto = Object.getPrototypeOf(value)
+  return Array.isArray(value) || proto === Object.prototype || proto === null
+}
+
+/** Nothing, or lists of nothing, as in `{ top: [], bottom: [] }`. */
+const isEmpty = (value: unknown): boolean =>
+  value === undefined || value === null || value === '' || (isPlain(value) && Object.values(value).every(isEmpty))
+
+/** Throws if the options ask for something that we do not have yet. */
+export function refuseLater(options: TableOptions<any>): void {
+  const refuse = (settings: object | undefined, asks: (value: unknown) => boolean) => {
+    for (const [name, value] of Object.entries(settings ?? {})) if (later.has(name) && asks(value)) throw new Error(`${name} is not supported yet`)
+  }
+  refuse(options, (value) => value !== false && !isEmpty(value))
+  refuse(options.state, (value) => !isEmpty(value))
+  refuse(options.initialState, (value) => !isEmpty(value))
+}
+
+export const functionalUpdate = <T>(updater: Updater<T>, old: T): T => (typeof updater === 'function' ? (updater as (old: T) => T)(old) : updater)
+
+/** Copies lists and plain objects, so that nobody else can change them. */
+export function cloneState<T>(value: T): T {
+  if (Array.isArray(value)) return value.map(cloneState) as T
+  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cloneState(inner)])) as T : value
+}
+
+/** Compares settings by what they hold, as deep as they nest. Anything deeper must be the same object. */
+function same(a: unknown, b: unknown, depth = 3): boolean {
+  if (Object.is(a, b)) return true
+  if (!depth || !isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b) || a.length !== b.length) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key], depth - 1))
+}
+
+interface Listener { fn: (state: TableState) => void; seen: TableState; busy: boolean }
+
+export class Store implements TableStore {
+  readonly #initial: TableState
+  /** What the table keeps itself. A controlled value is copied here too, for when its owner lets go. */
+  #own: TableState
+  #controlled: Partial<TableState> = {}
+  #state: TableState
+  readonly #listeners = new Set<Listener>()
+
+  constructor(initial: TableState, controlled?: Partial<TableState>) {
+    this.#initial = initial
+    this.#own = this.#state = cloneState(initial)
+    this.control(controlled)
+  }
+
+  get state(): TableState { return this.#state }
+
+  subscribe(fn: (state: TableState) => void): { unsubscribe(): void } {
+    const listener = { fn, seen: this.#state, busy: false }
+    this.#listeners.add(listener)
+    return { unsubscribe: () => { this.#listeners.delete(listener) } }
+  }
+
+  /** Takes the values that the caller owns from now on. One that is undefined means the initial value. */
+  control(state: Partial<TableState> = {}): void {
+    this.#controlled = Object.fromEntries(Object.entries(state).map(([key, value]) => [key, value === undefined ? this.#initial[key as keyof TableState] : value]))
+    this.#own = { ...this.#own, ...this.#controlled }
+    this.#refresh()
+  }
+
+  set<K extends keyof TableState>(key: K, change: (old: TableState[K]) => TableState[K]): void {
+    this.#own = { ...this.#own, [key]: change(this.#own[key]) }
+    this.#refresh()
+  }
+
+  reset(): void {
+    this.#own = cloneState(this.#initial)
+    this.#refresh()
+  }
+
+  #refresh(): void {
+    const old = this.#state as Plain, next: Plain = { ...this.#own, ...this.#controlled }
+    let changed = false
+    for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
+      if (same(old[key], next[key])) next[key] = old[key]
+      else changed = true
+    }
+    if (!changed) return
+    this.#state = next
+    // A listener may change a setting again. That nested change reaches the others first, so they skip this one.
+    for (const listener of this.#listeners) {
+      if (listener.busy || listener.seen === this.#state) continue
+      listener.seen = this.#state
+      listener.busy = true
+      try { listener.fn(this.#state) } finally { listener.busy = false }
+    }
+  }
+}
+
+/** Changes a setting, or asks its owner to. Who applies the change gets their old object back if nothing changed. */
+export function setState<K extends keyof TableState>(table: { options: TableOptions<any>; store: Store }, key: K, updater: Updater<TableState[K]>): void {
+  const change = (old: TableState[K]) => { const next = functionalUpdate(updater, old); return same(old, next) ? old : next }
+  const onChange = (table.options as unknown as Record<string, OnChangeFn<TableState[K]> | undefined>)[`on${key[0]!.toUpperCase()}${key.slice(1)}Change`]
+  if (onChange) onChange(change)
+  else table.store.set(key, change)
+}
