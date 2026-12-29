@@ -12,16 +12,17 @@ This folder is a copy of `benchmarks/` from [TanStack Table](https://github.com/
 | `src/run-hemotable.ts` | Runs scenarios for both, twice, and compares the output. The one that goes second goes first the second time |
 | `src/variants.ts` | TanStack's scenarios made harder for us: with the lists read that we make late, and without the work we save |
 | `src/gate.ts` | Fails if we take more than 1.2 times as long as the prototype in `../spike` |
-| `src/cold-start.ts` | The first table of a new page, with the engine's start |
+| `src/cold-start.ts` | The first table of a new page, with the engine's start, twice |
 | `src/kept-table.ts` | What the harness's forced garbage collections cost each side |
 | `src/size.ts` | The download size of both, measured as in `src/bundle-size.ts` |
 | `src/summary.ts` | Decides who is faster, and puts results in tables |
 | `src/readme.ts` | Writes the results page from the measured files |
-| `src/measure.ts` | `npm run measure`: takes every measurement in order, then writes the page |
+| `src/measure.ts` | `npm run measure`: takes every measurement in order, then writes the page. It stops at the first step that fails |
 | `src/browser.ts` | What the runners share |
 | `test/hemotable.test.ts` | Checks that our output equals TanStack's in all 42 scenarios |
 | `test/variants.test.ts` | Checks that the harder variants return the same, read both lists, and leave out no scenario that starts from saved work |
-| `test/readme.test.ts` | Checks that the results page fits its files |
+| `test/readme.test.ts` | Checks that the results page fits its files, stays true when their numbers change, and is not written from half of them |
+| `test/measure.test.ts` | Checks with stubs that the measuring scripts stop when something breaks |
 | `package.json`, `package-lock.json` | TanStack Table 9.3.8 in place of 9.3.7, npm's lockfile, and the script `measure` |
 
 TanStack's own text follows. Its commands compare TanStack's versions with each other.

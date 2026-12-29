@@ -28,7 +28,8 @@ export function judge(row: Row) {
 }
 
 /** How many we won, how many are within noise, and how many we lost. */
-export const count = (rows: ReadonlyArray<Row>): Array<number> => verdicts.map((verdict) => rows.filter((row) => judge(row).verdict === verdict).length)
+export const tally = (all: ReadonlyArray<Verdict>): Array<number> => verdicts.map((verdict) => all.filter((each) => each === verdict).length)
+export const count = (rows: ReadonlyArray<Row>): Array<number> => tally(rows.map((row) => judge(row).verdict))
 export const largest = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row, i) => rows[i + 1]?.id !== row.id)
 /** Without the name of the variant. */
 export const nameOf = ({ id }: Row): string => id.split('+')[0]!
@@ -48,7 +49,8 @@ export const named = (rows: ReadonlyArray<Row>): string =>
   rows.map((row) => `\`${nameOf(row)}\` at ${sizeOf(row)} (${judge(row).ratios.map((ratio) => slower(1 / ratio)).join(' and ')})`).join(', ') || 'none'
 export const lost = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row) => judge(row).verdict === 'TanStack')
 /** Within noise, but slower by more than the limit in one of the passes. */
-export const nearlyLost = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row) => judge(row).verdict !== 'TanStack' && judge(row).ratios.some((ratio) => verdictOf([ratio]) === 'TanStack'))
+export const isNearlyLost = (ratios: ReadonlyArray<number>): boolean => verdictOf(ratios) !== 'TanStack' && ratios.some((ratio) => verdictOf([ratio]) === 'TanStack')
+export const nearlyLost = (rows: ReadonlyArray<Row>): Array<Row> => rows.filter((row) => isNearlyLost(judge(row).ratios))
 
 /** How much the second pass differed: in the middle, and at most. */
 export function changesOf(rows: ReadonlyArray<Row>, who: Contender): string {

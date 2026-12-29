@@ -4,7 +4,8 @@ import { scenarios } from './scenarios/index.ts'
 import { step1 } from './step1.ts'
 import type { Scenario, Table } from './types.ts'
 
-const named = (ids: ReadonlyArray<string>) => ids.map((id) => scenarios.find((scenario) => scenario.id === id)!)
+/** The scenarios with these ids. */
+export const scenariosOf = (ids: ReadonlyArray<string>) => ids.map((id) => scenarios.find((scenario) => scenario.id === id)!)
 
 const models = ['getCoreRowModel', 'getPreFilteredRowModel', 'getFilteredRowModel', 'getPreSortedRowModel', 'getSortedRowModel', 'getPrePaginatedRowModel', 'getPaginatedRowModel', 'getRowModel']
 
@@ -12,7 +13,7 @@ const models = ['getCoreRowModel', 'getPreFilteredRowModel', 'getFilteredRowMode
  * Every row model that a scenario asks for while the clock runs also has its `rowsById` and `flatRows` read. TanStack makes both
  * lists together with the rows, and we make each when it is first read. No scenario reads them.
  */
-export const withLists = named(step1).map((scenario): Scenario => ({
+export const withLists = scenariosOf(step1).map((scenario): Scenario => ({
   ...scenario,
   id: `${scenario.id}+lists`,
   sizes: scenario.sizes.slice(-1),
@@ -38,7 +39,7 @@ export const withLists = named(step1).map((scenario): Scenario => ({
 export const saved: ReadonlyArray<string> = ['search-as-you-type', 'page-flip', 'page-filter', 'page-filter-intl']
 
 /** Those without it. TanStack's table has no `dispose`, and nothing to give up. */
-export const withoutSaved = named(saved).map((scenario): Scenario => ({
+export const withoutSaved = scenariosOf(saved).map((scenario): Scenario => ({
   ...scenario,
   id: `${scenario.id}+fresh`,
   setup: (context) => {

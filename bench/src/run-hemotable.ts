@@ -37,6 +37,8 @@ if (import.meta.main) {
   mkdirSync(path.dirname(out), { recursive: true })
   const show = (time: Timing | Failure) => ('error' in time ? time.error : `${time.ms.toFixed(3)} (${time.min.toFixed(3)}-${time.max.toFixed(3)}, n${time.samples})`)
   const change = (a: Timing | Failure, b: Timing | Failure) => ('error' in a || 'error' in b ? '?' : `${((b.ms / a.ms - 1) * 100).toFixed(0)}%`)
+  // After every row, to see how far it is. Only a file with all of them has `finishedAt`.
+  const save = (rest: object) => writeFileSync(out, JSON.stringify({ ...about, ...rest }, null, 1))
   let turn = 0, wrong = 0
   for (const { id, title, unit, sizes: own } of chosen) for (const size of sizes === 'own' ? own : sizes.split(',').map(Number)) {
     const order = inTurn(contenders, turn++), row = { id, title, unit, size, load: load(), again: {} } as Row
@@ -46,9 +48,10 @@ if (import.meta.main) {
     row.same = hashes.size === 1 && !hashes.has(NaN)
     if (!row.same) wrong++
     rows.push(row)
-    writeFileSync(out, JSON.stringify({ ...about, finishedAt: new Date().toISOString(), rows }, null, 1))
+    save({ rows })
     console.log([id, size, ...contenders.map((role) => `${role} ${show(row[role])} again ${change(row[role], row.again[role])}`), `load ${row.load}`, row.same ? 'same output' : 'OUTPUT DIFFERS'].join(' | '))
   }
+  save({ finishedAt: new Date().toISOString(), rows })
   await close()
   console.log(`${about.machine}, Chromium ${about.chromium}, TanStack ${about.tanstack}, table ${about.table}, mismatches ${wrong}`)
   process.exitCode = wrong ? 1 : 0
