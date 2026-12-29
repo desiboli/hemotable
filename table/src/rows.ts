@@ -44,6 +44,8 @@ class ReadColumns<TData> {
     this.#nearId = id
     return this.#near
   }
+  /** The ids of all columns that something was read of, also of those that are gone. */
+  get ids(): Array<string> { return [...new Set([...this.#now.keys(), ...this.#before.keys()])] }
 
   #find(id: string): ColumnValues | undefined {
     const column = this.#table.getColumn(id), reader = column?.accessorFn && this.#reader(column)
@@ -189,15 +191,19 @@ export class DataRows<TData> {
    */
   values(columnId: string): ColumnValues | undefined { return this.#values.near(columnId) }
   /**
-   * How much of these columns can be read now, or of all columns, whatever place they have. What user code said about the
-   * rows is good for as long as this stays the same, because it may have read any of them.
+   * How much of these columns can be read now, whatever place they have, or of all columns, with those that are gone. What
+   * user code said about the values of the rows is good for as long as this stays the same, because it may have read any of
+   * them. It does not show a change of what else a row gives: `getAllCells`, and `renderValue` with `renderFallbackValue`.
    */
-  reach(columns: ReadonlyArray<{ id: string }> = this.table.getAllFlatColumns()): Array<string> {
-    return columns.flatMap(({ id }) => {
-      const reach = this.#values.get(id)?.reach
+  reach(columns?: ReadonlyArray<{ id: string }>): Array<string> {
+    const now = (columns ?? this.table.getAllFlatColumns()).map(({ id }) => id)
+    const reachOf = (from: ReadColumns<TData>, ids: ReadonlyArray<string>) => ids.flatMap((id) => {
+      const reach = from.get(id)?.reach
       // To user code a column without values looks the same as none.
       return reach ? `${reach} ${id}` : []
-    }).sort()
+    })
+    const gone = columns ? [] : [this.#values, this.#uniqueValues].flatMap((from) => reachOf(from, from.ids.filter((id) => !now.includes(id))))
+    return [...reachOf(this.#values, now), ...gone].sort()
   }
   value(columnId: string, row: number): unknown { return this.#values.get(columnId)?.read(row) }
   uniqueValues(columnId: string, row: number): unknown { return this.#uniqueValues.get(columnId)?.read(row) }

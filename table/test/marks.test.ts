@@ -239,6 +239,18 @@ test('a global filter looks for the objects that were given last', () => {
   own.setGlobalFilter([B])
   expect(ids(own)).toBe('1')
 })
+test('what resolveFilterValue puts on a list besides its items counts too', () => {
+  const compares = (row: any, id: string, value: any) => (value.mode === 'gt' ? row.getValue(id) > value[0] : row.getValue(id) < value[0])
+  const filterFn = Object.assign(compares, { resolveFilterValue: ({ n, mode }: any) => Object.assign([n], { mode }) })
+  const table = constructTable({ data: values(3, 1, 2), columns: [{ accessorKey: 'v', filterFn }] })
+  const seen = ['gt', 'lt'].map((mode) => { table.setColumnFilters(where({ v: { n: 2, mode } })); return ids(table) })
+  expect(seen).toEqual(['0', '1'])
+})
+test('a list from resolveFilterValue that is compared as a whole is another one than an equal list', () => {
+  const lists: Record<string, Array<number>> = { a: [1], b: [1] }, filterFn = constructFilterFn({ ...library.filterFn_equals, resolveFilterValue: (name) => lists[name] })
+  const table = constructTable({ data: values(lists.a, lists.b), columns: [{ accessorKey: 'v', filterFn }] })
+  expect(['a', 'b'].map((name) => { table.setColumnFilters(where({ v: name })); return ids(table) })).toEqual(['0', '1'])
+})
 test('a controlled value that is changed in place and given again counts as it is then, and one that is set only if it was gone', () => {
   const has = (row: any, id: string, value: Set<unknown>) => value.has(row.getValue(id))
   const list: Array<unknown> = [A], chosen = new Set<unknown>([A]), day = new Date(0), later = (row: any, id: string, value: Date) => row.index >= value.getTime()

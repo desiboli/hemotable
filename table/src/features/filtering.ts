@@ -128,8 +128,8 @@ export class Filter<TData> implements Answers {
     this.value = fn.resolveFilterValue?.(value) ?? value
     this.columns = columns.map((column) => ({ id: column.id, values: source.values(column.id) }))
     const { filter, resolveDataValue } = fn as Partial<FilterFnDef<TData>>, parts = partsOf(this.value)
-    // A list that `resolveFilterValue` made is another one each time.
-    if (Array.isArray(this.value) && (this.value !== value || isByItems(fn))) parts[0] = 'a list'
+    // `resolveFilterValue` makes another list each time. Any other function may look at which one it is, or at what else is on it.
+    if (Array.isArray(this.value) && isByItems(fn)) parts[0] = 'a list'
     this.#ids = columns.map((column) => column.id)
     this.#by = [isGlobal, id, fn, filter, resolveDataValue, columns.length, ...this.#ids.toSorted(), ...source.reach(isBuiltIn(fn) ? columns : undefined), ...parts]
   }

@@ -119,7 +119,7 @@ const parts = new Set<unknown>([...Object.values(filterFns), filterFn_greaterTha
 /** Whether it only looks at the value. Every other function may want the row. */
 export const isBuiltIn = <TData>(fn: FilterFn<TData>): fn is CreatedFilterFn<TData> => isConstructed(fn) && parts.has(fn.filter) && parts.has(fn.resolveDataValue)
 
-const byItems = new Set<unknown>([filterFn_arrHas, filterFn_arrIncludes, filterFn_arrIncludesAll, filterFn_arrIncludesSome, filterFn_between, filterFn_betweenInclusive].map((fn) => fn.filter))
+const byItems = new Set<unknown>([filterFn_arrHas, filterFn_arrIncludes, filterFn_arrIncludesAll, filterFn_arrIncludesSome, filterFn_between, filterFn_betweenInclusive, filterFn_inDateRange, filterFn_inNumberRange].map((fn) => fn.filter))
 /** Whether it only looks at what is in a list that is its filter value, and not at which list that is. */
 export const isByItems = (fn: FilterFn<any>): boolean => isConstructed(fn) && byItems.has(fn.filter)
 

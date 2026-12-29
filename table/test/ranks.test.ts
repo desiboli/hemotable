@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EngineTable } from '../src/engine/client.ts'
 import { memoryBytes, openTables, stop } from '../src/engine/instance.ts'
 import { columns, ids, numbered, people, values } from './helpers.ts'
-import { constructTable, library } from './table.ts'
+import { constructTable, library, ours } from './table.ts'
 
 /** Counts the calls that rank a column. */
 const ranked = () => {
@@ -221,6 +221,21 @@ test.each(['sort', 'filter'])('a custom %s function runs again when a column tha
   const [without, withB] = use === 'sort' ? ['0 1 2', '1 2 0'] : ['0 1 2', '1 2']
   // What it read of the column stays, so its answers are the same without it.
   expect(seen).toEqual([[true, without], [false, without], [true, withB], [false, withB], [true, withB], [true, withB], [true, withB]])
+})
+test.each([['sort', 'getValue'], ['filter', 'getValue'], ['sort', 'getUniqueValues'], ['filter', 'getUniqueValues']])('a custom %s function runs again when a column came, was read with %s and went, because its values stay', (use, get) => {
+  let runs = 0
+  const x = { accessorKey: 'x', sortFn: (a: any, b: any) => { runs++; return (a[get]('g') ?? 0) - (b[get]('g') ?? 0) }, filterFn: (row: any) => { runs++; return row[get]('g') !== 1 } }
+  const render = () => ({ columns: [x], state: use === 'sort' ? { sorting: up('x') } : { columnFilters: [{ id: 'x', value: 1 }] } })
+  const table = constructTable({ data: [3, 1, 2].map((g) => ({ x: 1, g })), ...render() }), seen = [ids(table)]
+  change(table, { columns: [x, { accessorKey: 'g', getUniqueValues: (row: any) => row.g }] })
+  for (const row of table.getCoreRowModel().rows) row[get]('g')
+  change(table, render())
+  seen.push(ids(table))
+  expect(seen).toEqual(['0 1 2', use === 'sort' ? '1 2 0' : '0 2'])
+  // The same settings once more find the same values. Unlike TanStack, we then ask nothing again.
+  const before = runs
+  for (let i = 0; i < 2; i++) { change(table, render()); table.getRowModel() }
+  if (constructTable === ours) expect(runs).toBe(before)
 })
 test('an order that was made while its column went away is made again once the settings are given anew', () => {
   let done = false
