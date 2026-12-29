@@ -7,7 +7,6 @@ import type { OnChangeFn, TableOptions, TableState, TableStore, Updater } from '
  * Not here are `on…Change`, `manual…` and `autoReset…`: they are about work that we do not do, so leaving it undone is right.
  */
 const later = new Set([
-  'sorting', 'enableSorting', 'enableMultiSort', 'enableSortingRemoval', 'enableMultiRemove', 'isMultiSortEvent', 'maxMultiSortColCount', 'sortDescFirst', 'sortFns',
   'columnFilters', 'enableFilters', 'enableColumnFilters', 'filterFns',
   'globalFilter', 'enableGlobalFilter', 'getColumnCanGlobalFilter', 'globalFilterFn',
   'getSubRows', 'filterFromLeafRows', 'maxLeafRowFilterDepth',
@@ -109,14 +108,14 @@ export class Store implements TableStore {
   }
 
   #refresh(): void {
-    const old = this.#state as Plain, next: Plain = { ...this.#own, ...this.#controlled }
+    const old = this.#state as unknown as Plain, next: Plain = { ...this.#own, ...this.#controlled }
     let changed = false
     for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
       if (same(old[key], next[key])) next[key] = old[key]
       else changed = true
     }
     if (!changed) return
-    this.#state = next
+    this.#state = next as unknown as TableState
     // A listener may change a setting again. That nested change reaches the others first, so they skip this one.
     for (const listener of this.#listeners) {
       if (listener.busy || listener.seen === this.#state) continue

@@ -9,6 +9,8 @@ export type Getter<TValue> = <TTValue = TValue>() => NoInfer<TTValue>
 export interface TableMeta<TData> {}
 /** Declare its members with `declare module` to type `meta` in column definitions. */
 export interface ColumnMeta<TData, TValue> {}
+/** Declare the names in `options.sortFns` with `declare module` to use them as a `sortFn`. */
+export interface SortFns {}
 
 export interface PaginationState {
   pageIndex: number
@@ -16,7 +18,35 @@ export interface PaginationState {
   pageSize: number
 }
 
+export interface ColumnSort {
+  id: string
+  desc: boolean
+}
+/** Sorted by the first column, then by the next one where rows tie. */
+export type SortingState = Array<ColumnSort>
+export type SortDirection = 'asc' | 'desc'
+
+/** Compares two rows in ascending order. The table reverses the result when a column is sorted descending. */
+export interface SortFn<TData> {
+  (rowA: Row<TData>, rowB: Row<TData>, columnId: string): number
+  /** Prepares each value before it is compared. Only for functions made with `constructSortFn`, as the built-in ones are. */
+  resolveDataValue?: ((value: any) => any) | undefined
+}
+/** What `constructSortFn` makes a sort function from. */
+export interface SortFnDef<TData> {
+  /** Compares two values, each already prepared by `resolveDataValue`. */
+  sort: (a: any, b: any, rowA: Row<TData>, rowB: Row<TData>, columnId: string) => number
+  resolveDataValue?: ((value: any) => any) | undefined
+}
+/** Works with the rows of any table. */
+export interface CreatedSortFn<TData> extends SortFnDef<TData> {
+  <TRowData>(rowA: Row<TRowData>, rowB: Row<TRowData>, columnId: string): number
+}
+export type BuiltInSortFn = 'alphanumeric' | 'alphanumericCaseSensitive' | 'basic' | 'datetime' | 'text' | 'textCaseSensitive'
+export type SortFnOption<TData> = 'auto' | BuiltInSortFn | keyof SortFns | SortFn<TData>
+
 export interface TableState {
+  sorting: SortingState
   /** Pages are on exactly when this is set. */
   pagination?: PaginationState
 }
@@ -48,6 +78,24 @@ export interface TableOptions<TData> {
   pageCount?: number
   /** The number of rows on all pages when `data` is one of them. */
   rowCount?: number
+  onSortingChange?: OnChangeFn<SortingState>
+  /** `data` is sorted already. */
+  manualSorting?: boolean
+  /** Sort functions that column definitions can name. One with the name of a built-in function replaces it. */
+  sortFns?: Record<string, SortFn<TData>>
+  enableSorting?: boolean
+  /** Lets toggles sort by more than one column. */
+  enableMultiSort?: boolean
+  /** Lets the third toggle of a column stop sorting by it. Defaults to true. */
+  enableSortingRemoval?: boolean
+  /** The same for a toggle that keeps the other columns. Defaults to true. */
+  enableMultiRemove?: boolean
+  /** Makes the first toggle of every column descending, or ascending with `false`. Defaults to ascending for text only. */
+  sortDescFirst?: boolean
+  /** How many columns toggles can add up to. The oldest ones go. */
+  maxMultiSortColCount?: number
+  /** Whether a click keeps the columns that are sorted already. Defaults to whether Shift is down. */
+  isMultiSortEvent?: (event: unknown) => boolean
   autoResetAll?: boolean
   autoResetPageIndex?: boolean
   autoResetSorting?: boolean
@@ -83,7 +131,34 @@ export interface PaginationMethods {
   getRowCount(): number
 }
 
-export interface Table<TData> extends PaginationMethods {
+export interface SortingMethods {
+  setSorting(updater: Updater<SortingState>): void
+  /** Returns to `initialState`, or with `true` to no sorting. */
+  resetSorting(defaultState?: boolean): void
+}
+
+export interface ColumnSortingMethods<TData> {
+  /** Sorts by this column, in the next direction of its cycle or in the given one. `multi` keeps the other columns. */
+  toggleSorting(desc?: boolean, multi?: boolean): void
+  /** For a click on the header. Does nothing if the column cannot be sorted. */
+  getToggleSortingHandler(): (event: unknown) => void
+  clearSorting(): void
+  getIsSorted(): false | SortDirection
+  /** The place in `state.sorting`, or -1. */
+  getSortIndex(): number
+  getCanSort(): boolean
+  getCanMultiSort(): boolean
+  getFirstSortDir(): SortDirection
+  /** What the next toggle does, where `false` stops sorting by this column. */
+  getNextSortingOrder(multi?: boolean): false | SortDirection
+  /** The direction that suits the first rows. */
+  getAutoSortDir(): SortDirection
+  /** The built-in function that suits the first rows. */
+  getAutoSortFn(): SortFn<TData>
+  getSortFn(): SortFn<TData>
+}
+
+export interface Table<TData> extends PaginationMethods, SortingMethods {
   readonly options: TableOptions<TData>
   readonly initialState: TableState
   readonly store: TableStore
@@ -116,7 +191,7 @@ export interface Table<TData> extends PaginationMethods {
   getVisibleRows(from: number, to: number): Array<Row<TData>>
 }
 
-export interface Column<TData, TValue = unknown> {
+export interface Column<TData, TValue = unknown> extends ColumnSortingMethods<TData> {
   readonly table: Table<TData>
   id: string
   columnDef: ColumnDef<TData, TValue>
@@ -189,6 +264,18 @@ interface ColumnDefBase<TData, TValue> {
   cell?: ColumnDefTemplate<CellContext<TData, TValue>>
   footer?: ColumnDefTemplate<HeaderContext<TData, TValue>>
   meta?: ColumnMeta<TData, TValue>
+  /** A built-in function, one of `options.sortFns`, or a function. Defaults to `'auto'`, which looks at the first rows. */
+  sortFn?: SortFnOption<TData>
+  /**
+   * Where rows go whose value is `undefined`. `'first'` and `'last'` hold in both directions. 1, the default, is last when
+   * ascending and first when descending, and -1 the reverse. `false` leaves them to the sort function.
+   */
+  sortUndefined?: false | -1 | 1 | 'first' | 'last'
+  /** Reverses both directions, for values where a lower one is better. */
+  invertSorting?: boolean
+  sortDescFirst?: boolean
+  enableSorting?: boolean
+  enableMultiSort?: boolean
 }
 interface IdIdentifier<TData, TValue> {
   id: string

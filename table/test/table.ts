@@ -2,12 +2,13 @@
 // they expect is TanStack's answer.
 import * as T from '@tanstack/table-core'
 import { storeReactivityBindings } from '@tanstack/table-core/store-reactivity-bindings'
-import { constructTable as ours } from '../src/index.ts'
+import * as own from '../src/index.ts'
 export { expect, test, vi } from 'vitest'
 
 export const callsOf = (f: any): Array<Array<any>> => f.mock.calls
 
-function theirs(options: any): any {
+export const ours: (options: any) => any = own.constructTable
+export function theirs(options: any): any {
   const t: any = T
   const pages = options.state?.pagination || options.initialState?.pagination
   return t.constructTable({
@@ -20,4 +21,7 @@ function theirs(options: any): any {
     }),
   })
 }
-export const constructTable: (options: any) => any = process.env.AGAINST === 'tanstack' ? theirs : ours
+const tanstack = process.env.AGAINST === 'tanstack'
+export const constructTable = tanstack ? theirs : ours
+/** What the library exports besides tables. */
+export const library = (tanstack ? T : own) as typeof own

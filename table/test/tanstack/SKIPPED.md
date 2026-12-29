@@ -1,10 +1,11 @@
 # TanStack's tests that we skip
 
-TanStack Table 9.3.8 has 127 tests in the files below. 97 are translated and 30 are skipped. The reasons are:
+TanStack Table 9.3.8 has 262 tests in the files below. 225 are translated and 37 are skipped. The reasons are:
 
 - **nested rows:** needs `getSubRows`, `subRows` or expanding, which come in a later step.
 - **grouping:** comes in a later step.
 - **later feature:** the feature is not here yet. The reason names it.
+- **no registration:** the test leaves something out of the table on purpose. With us, every feature and built-in function is always there.
 
 | Source, in `packages/table-core/tests/` | Tests | Translated | Skipped |
 |---|---|---|---|
@@ -14,6 +15,9 @@ TanStack Table 9.3.8 has 127 tests in the files below. 97 are translated and 30 
 | `unit/core/cells/coreCellsFeature.utils.test.ts` | 4 | 4 | 0 |
 | `unit/features/row-pagination/rowPaginationFeature.utils.test.ts` | 52 | 46 | 6 |
 | `implementation/features/row-pagination/createPaginatedRowModel.test.ts` | 16 | 9 | 7 |
+| `unit/fns/sortFns.test.ts` | 57 | 57 | 0 |
+| `unit/features/row-sorting/rowSortingFeature.utils.test.ts` | 52 | 51 | 1 |
+| `implementation/features/row-sorting/createSortedRowModel.test.ts` | 26 | 20 | 6 |
 
 ## createCoreRowModel
 
@@ -71,6 +75,23 @@ All six are in `table_autoResetPageIndex`.
 | should not duplicate expanded sub-rows in flatRows (default paginateExpandedRows) | nested rows |
 | should not duplicate expanded sub-rows in flatRows with paginateExpandedRows: false | nested rows |
 | should include expanded children when expanded rows bypass manual pagination | nested rows |
+
+## rowSortingFeature.utils
+
+| Test | Reason |
+|---|---|
+| falls back to text when alphanumeric is not registered | no registration |
+
+## createSortedRowModel
+
+| Test | Reason |
+|---|---|
+| keeps branch row identity when sorted subRows are unchanged | nested rows |
+| clones branch rows when sorted subRows change | nested rows |
+| does not copy memoized row APIs from the original row to sorted branch clones | nested rows |
+| builds leaf-row memos for sorted branch clones from the clone subRows | nested rows |
+| flattens each parent ahead of its own sub-rows | nested rows |
+| flattens nested branch clones rather than the rows they replaced | nested rows |
 
 ## Translated in part
 

@@ -47,3 +47,46 @@ test('kinds, numbers and missing describe what the newest reader gives', () => {
   values.follow(() => true)
   expect([values.kinds(), [...values.numbers()], values.missing(), values.read(1)]).toEqual([number | boolean, [5, 1], undefined, true])
 })
+/** The same column twice: read by calling a function, and by its key. */
+const both = (...values: Array<unknown>) => {
+  const records = values.map((v) => ({ v }))
+  return [new ColumnValues(values.length, (row) => values[row]), new ColumnValues(values.length, (row) => records[row]!.v, { records, key: 'v' })]
+}
+test('a column that is read by its key holds the same', () => {
+  const date = new Date(7)
+  for (const list of [[], [1, NaN, -0], ['a', 'b'], [1, 2, null, true, undefined, date, 3], [1, 2, 'a', 3], [undefined, 1], [{}, 1]]) {
+    const [called, keyed] = both(...list).map((values) => {
+      const kinds = values.kinds()
+      return { kinds, missing: values.missing(), numbers: kinds & (string | other) ? undefined : values.numbers(), values: list.map((_, row) => values.read(row)) }
+    })
+    expect(keyed).toEqual(called)
+    expect(keyed!.values).toEqual(list)
+  }
+})
+test('a loop over the rows in order leaves nothing to read for the rest', () => {
+  const read: Array<number> = [], list = [3, 'a', undefined, null]
+  const values = new ColumnValues(4, (row) => { read.push(row); return list[row] })
+  values.read(2)
+  expect(list.map((_, row) => values.next(row))).toEqual(list)
+  expect([values.kinds(), [...values.missing()!], list.map((_, row) => values.next(row))]).toEqual([number | string | none | missing, [0, 0, 1, 0], list])
+  expect(read).toEqual([2, 0, 1, 3])
+})
+test('a loop reads what it can from a column without a reader', () => {
+  const values = of('a', 'b')
+  values.next(0)
+  values.follow(undefined)
+  expect([values.next(0), values.next(1), values.kinds()]).toEqual(['a', undefined, string | missing])
+  values.follow((row) => row)
+  expect([values.next(1), values.kinds()]).toEqual([1, string | number])
+})
+test('a loop that stops halfway is finished by the rest', () => {
+  for (const values of both(1, 2, 3, 4)) {
+    expect([values.next(0), values.next(1), values.read(3), [...values.numbers()], values.kinds()]).toEqual([1, 2, 4, [1, 2, 3, 4], number])
+  }
+})
+test('a record that cannot be read by its key can be asked again', () => {
+  const records: Array<any> = [{ v: 0 }, null, { v: 2 }], values = new ColumnValues(3, () => 0, { records, key: 'v' })
+  expect(() => values.numbers()).toThrow(TypeError)
+  records[1] = { v: 1 }
+  expect([...values.numbers()]).toEqual([0, 1, 2])
+})

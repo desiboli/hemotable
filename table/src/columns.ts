@@ -1,7 +1,8 @@
 // From TanStack Table 9.3.8, MIT. See LICENSE-TANSTACK.
 // Turns column definitions into columns.
 import * as pagination from './features/pagination.ts'
-import type { AccessorFn, Column, ColumnDef, ColumnHelper, Table } from './types.ts'
+import * as sorting from './features/sorting.ts'
+import type { AccessorFn, Column, ColumnDef, ColumnHelper, ColumnSortingMethods, Table } from './types.ts'
 
 /** Every part that some kind of column definition has. */
 interface AnyColumnDef<TData> {
@@ -12,6 +13,8 @@ interface AnyColumnDef<TData> {
   columns?: ReadonlyArray<ColumnDef<TData, any>>
 }
 
+/** The features add their methods below. */
+export interface TableColumn<TData> extends ColumnSortingMethods<TData> {}
 export class TableColumn<TData> implements Column<TData> {
   declare readonly table: Table<TData>
   id: string
@@ -36,7 +39,7 @@ export class TableColumn<TData> implements Column<TData> {
   getFlatColumns(): Array<Column<TData>> { return [this, ...this.columns.flatMap((column) => column.getFlatColumns())] }
   getLeafColumns(): Array<Column<TData>> { return this.columns.length ? this.columns.flatMap((column) => column.getLeafColumns()) : [this] }
 }
-Object.assign(TableColumn.prototype, pagination.columnMethods)
+Object.assign(TableColumn.prototype, pagination.columnMethods, sorting.columnMethods)
 
 function columnId(def: AnyColumnDef<any>): string {
   const id = def.id ?? (def.accessorKey === undefined ? undefined : String(def.accessorKey).replaceAll('.', '_')) ?? (typeof def.header === 'string' ? def.header : undefined)
@@ -44,9 +47,17 @@ function columnId(def: AnyColumnDef<any>): string {
   return String(id)
 }
 
+const keys = new WeakMap<AccessorFn<any>, PropertyKey>()
+/** The key that an accessor reads, if that is all it does. */
+export const keyOf = (accessorFn: AccessorFn<any>): PropertyKey | undefined => keys.get(accessorFn)
+
 function keyReader(key: PropertyKey | undefined): AccessorFn<any> | undefined {
   if (key === undefined) return undefined
-  if (typeof key !== 'string' || !key.includes('.')) return (row) => row[key]
+  if (typeof key !== 'string' || !key.includes('.')) {
+    const read: AccessorFn<any> = (row) => row[key]
+    keys.set(read, key)
+    return read
+  }
   const path = key.split('.')
   return (row) => {
     let value = row

@@ -1,14 +1,15 @@
 // From TanStack Table 9.3.8, MIT. See LICENSE-TANSTACK.
 // Rows and cells. Each is created when it is first read, and kept until the data changes.
+import { keyOf } from './columns.ts'
 import type { TableInstance } from './table.ts'
 import type { Cell, CellContext, Column, Row, RowModel, Table, TableOptions } from './types.ts'
-import { ColumnValues } from './values.ts'
+import { ColumnValues, type Keyed } from './values.ts'
 
 export function rowId<TData>(options: TableOptions<TData>, original: TData, index: number, parent?: Row<TData>): string {
   return options.getRowId?.(original, index, parent) ?? (parent ? `${parent.id}.${index}` : String(index))
 }
 
-type Reader<TData> = (column: Column<TData>) => (row: number) => unknown
+type Reader<TData> = (column: Column<TData>) => [read: (row: number) => unknown, keyed?: Keyed]
 
 /** What was read from each column of one `data` array. */
 class ReadColumns<TData> {
@@ -37,8 +38,8 @@ class ReadColumns<TData> {
   #find(id: string): ColumnValues | undefined {
     const column = this.#table.getColumn(id), reader = column?.accessorFn && this.#reader(column)
     let values = this.#before.get(id)
-    if (values) values.follow(reader)
-    else if (reader) values = new ColumnValues(this.#rows, reader)
+    if (values) values.follow(reader?.[0], reader?.[1])
+    else if (reader) values = new ColumnValues(this.#rows, ...reader)
     if (values) this.#now.set(id, values)
     return values
   }
@@ -69,8 +70,11 @@ export class DataRows<TData> {
     this.count = data.length
     this.#options = options
     this.#data = data
-    this.#values = new ReadColumns(table, data.length, ({ accessorFn }) => (row) => accessorFn!(data[row]!, row))
-    this.#uniqueValues = new ReadColumns(table, data.length, ({ id, columnDef: { getUniqueValues } }) => (row) => getUniqueValues ? getUniqueValues(data[row]!, row) : [this.value(id, row)])
+    this.#values = new ReadColumns(table, data.length, ({ accessorFn }) => {
+      const key = keyOf(accessorFn!)
+      return [(row) => accessorFn!(data[row]!, row), key === undefined ? undefined : { records: data, key }]
+    })
+    this.#uniqueValues = new ReadColumns(table, data.length, ({ id, columnDef: { getUniqueValues } }) => [(row) => getUniqueValues ? getUniqueValues(data[row]!, row) : [this.value(id, row)]])
   }
 
   row(index: number): Row<TData> {
@@ -101,15 +105,15 @@ export class DataRows<TData> {
 
 /**
  * A row model with these rows. The other two lists are made when they are first read, because most apps never do.
- * A page has the `rowsById` of the model it was cut from.
+ * Rows that were sorted or cut into a page have the `rowsById` of the model they come `from`.
  */
-export function rowModel<TData>(rows: Array<Row<TData>>, cutFrom?: () => RowModel<TData>): RowModel<TData> {
+export function rowModel<TData>(rows: Array<Row<TData>>, from?: () => RowModel<TData>, isPage = false): RowModel<TData> {
   let flatRows: Array<Row<TData>> | undefined, rowsById: Record<string, Row<TData>> | undefined
   return {
     rows,
     // As in TanStack, only a page leaves out a row whose id it already has.
-    get flatRows() { return (flatRows ??= cutFrom ? firstOfEachId(rows) : rows.slice()) },
-    get rowsById() { return (rowsById ??= cutFrom ? cutFrom().rowsById : byId(rows)) },
+    get flatRows() { return (flatRows ??= isPage ? firstOfEachId(rows) : rows.slice()) },
+    get rowsById() { return (rowsById ??= from ? from().rowsById : byId(rows)) },
   }
 }
 

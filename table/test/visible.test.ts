@@ -34,8 +34,7 @@ test('a setting that comes in a later step is refused, not ignored', () => {
   expect(() => constructTable({ data: [], columns, getSubRows: (r: any) => r.children })).toThrow('getSubRows is not supported yet')
   expect(() => constructTable({ data: [], columns, state: { columnVisibility: { name: false } } })).toThrow('columnVisibility is not supported yet')
   expect(() => constructTable({ data: [], columns, enableRowSelection: true })).toThrow('enableRowSelection is not supported yet')
-  // These go when sorting and filtering come.
-  expect(() => constructTable({ data: [], columns, state: { sorting: [{ id: 'name', desc: false }] } })).toThrow('sorting is not supported yet')
+  // These go when filtering comes.
   expect(() => constructTable({ data: [], columns, initialState: { columnFilters: [{ id: 'name', value: 'a' }] } })).toThrow('columnFilters is not supported yet')
   expect(() => constructTable({ data: [], columns, state: { globalFilter: 'a' } })).toThrow('globalFilter is not supported yet')
 })
