@@ -22,7 +22,7 @@ A rebuild of [TanStack Table](https://tanstack.com/table/latest) with its data e
 
 ## Setup
 
-macOS 15 or later on Apple Silicon, with Node 24 or later and the Xcode Command Line Tools.
+macOS 15 or later on Apple Silicon, with Node 24.2 or later and the Xcode Command Line Tools.
 
 ```sh
 sh toolchain/setup.sh      # downloads Blood 0.0.26, the wasm linker and TanStack's source into .toolchain/
@@ -72,5 +72,5 @@ An app can show the version it runs with `import { version } from 'hemotable'`.
 To release a version:
 
 1. Write what is new under "Unreleased" in [`CHANGELOG.md`](CHANGELOG.md), in the pull request that brings it.
-2. Run `node release.mts minor`, or `patch` or `major`, and commit. It writes the new version into every file that names it, and a test checks that they agree.
-3. Once that is merged, run `node release.mts publish` on `main`. It runs `check.sh`, then makes the tag and the release on GitHub with that part of the changelog. It does not publish to npm.
+2. Run `node release.mts minor`, or `patch` or `major`, and commit. It writes the new version into the changelog, the package and its `version`, and a test checks that they agree. Update the table above and the status at the top yourself.
+3. Once that is merged, run `node release.mts publish` on `main`. It runs `check.sh`, then makes the tag and the release on GitHub with that part of the changelog. It needs the [setup](#setup) and [`gh`](https://cli.github.com/), logged in. It does not publish to npm.

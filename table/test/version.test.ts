@@ -28,3 +28,8 @@ test('finish gives what is unreleased a version, and leaves room for more', () =
   expect(next).toBe('# Changelog\n\n## Unreleased\n\n## 0.2.0 - 2027-01-31\n\n- New.\n\n## 0.1.0 - 2026-12-30\n\n- First.\n')
   expect(() => finish(next, '0.3.0', '2027-02-01')).toThrow('nothing under "Unreleased"')
 })
+
+test.each(['## Unreleased \n', '## Unreleased - soon\n', '## Unreleased\r\n'])('finish also takes the heading %j', (heading) => {
+  const next = finish(changelog.replace('## Unreleased\n', heading), '0.2.0', '2027-01-31')
+  expect([notes(next, 'Unreleased'), notes(next, '0.2.0'), notes(next, '0.1.0')]).toEqual(['', '- New.', '- First.'])
+})

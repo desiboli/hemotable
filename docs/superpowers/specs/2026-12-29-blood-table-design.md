@@ -39,7 +39,7 @@ The point is to outperform TanStack Table and prove it. A feature that works but
 - **Blood is pre-alpha** and promises no compatibility before 1.0. We pin 0.0.26 and upgrade on purpose. The built engine is committed, so users never need Blood. CI does: it runs the native tests and checks that the committed engine matches its source.
 - **Clang 23.1.8 or later for release builds.** Blood warns that 23.1.6 can produce wrong code at our optimization level. The spike's engine came out byte-identical with both, so its results stand.
 - **WebAssembly on a page with a strict Content Security Policy** needs `'wasm-unsafe-eval'` in `script-src`. This is new for TanStack users and goes near the top of the docs.
-- **The first render must have rows,** so the engine starts synchronously. That means embedding it in the JavaScript as text. The spike's engine is 11.8 KB compressed (Brotli) and 17.0 KB once embedded.
+- **The first render must have rows,** so the engine starts synchronously. That means embedding it in the JavaScript as text. The spike's engine is 11.8 KB compressed (Brotli) and 12.0 KB once embedded.
 - **TanStack Table is MIT licensed.** Its notice stays with everything copied or translated from it, including its benchmark scenarios.
 
 ## 4. Approaches considered

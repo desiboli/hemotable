@@ -21,36 +21,52 @@ export function notes(changelog: string, version: string): string {
 /** Gives what is unreleased a version and a date. */
 export function finish(changelog: string, version: string, date: string): string {
   if (!notes(changelog, 'Unreleased')) throw new Error('CHANGELOG.md has nothing under "Unreleased". Say there first what is new.')
-  return changelog.replace('## Unreleased\n', `## Unreleased\n\n## ${version} - ${date}\n`)
+  return changelog.replace(/^## Unreleased\b[^\n]*\n/m, () => `## Unreleased\n\n## ${version} - ${date}\n`)
 }
 
-if (import.meta.main) {
-  const [command] = process.argv.slice(2), root = import.meta.dirname
-  const read = (file: string) => readFileSync(path.join(root, file), 'utf8'), write = (file: string, text: string) => writeFileSync(path.join(root, file), text)
+function main(command: string | undefined): void {
+  const root = import.meta.dirname, read = (file: string) => readFileSync(path.join(root, file), 'utf8')
   const run = (program: string, ...args: Array<string>) => execFileSync(program, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
-  const stop = (why: string): never => { console.error(why); process.exit(1) }
   const { version } = JSON.parse(read('table/package.json')) as { version: string }, step = steps.find((name) => name === command)
 
   if (step) {
-    const next = raise(version, step), changelog = finish(read('CHANGELOG.md'), next, new Date().toISOString().slice(0, 10))
-    for (const file of ['table/package.json', 'table/package-lock.json']) {
-      const json = JSON.parse(read(file))
-      json.version = next
-      if (json.packages) json.packages[''].version = next
-      write(file, JSON.stringify(json, null, 2) + '\n')
+    const next = raise(version, step)
+    const inJson = (text: string) => {
+      const json = JSON.parse(text)
+      for (const place of [json, json.packages?.['']]) if (place) place.version = next
+      return JSON.stringify(json, null, 2) + '\n'
     }
-    write('table/src/version.ts', read('table/src/version.ts').replace(`'${version}'`, `'${next}'`))
-    write('CHANGELOG.md', changelog)
+    // Nothing is written before all of it is known to work.
+    const files = [
+      ['CHANGELOG.md', (text: string) => finish(text, next, new Date().toISOString().slice(0, 10))],
+      ['table/package.json', inJson],
+      ['table/package-lock.json', inJson],
+      ['table/src/version.ts', (text: string) => text.replace(`'${version}'`, `'${next}'`)],
+    ] as const
+    const changed = files.map(([file, change]) => {
+      const old = read(file), text = change(old)
+      if (text === old) throw new Error(`${file} does not name version ${version}. Correct that first.`)
+      return [file, text] as const
+    })
+    for (const [file, text] of changed) writeFileSync(path.join(root, file), text)
     console.log(`${version} → ${next}. Commit this, and run "node release.mts publish" once it is on main.`)
   } else if (command === 'publish') {
-    const tag = `v${version}`
-    if (run('git', 'branch', '--show-current') !== 'main' || run('git', 'status', '--porcelain')) stop('Releases are made from main, with nothing left to commit.')
-    run('git', 'fetch', '--quiet', '--tags', 'origin', 'main')
+    const tag = `v${version}`, changelog = read('CHANGELOG.md')
+    if (run('git', 'branch', '--show-current') !== 'main' || run('git', 'status', '--porcelain')) throw new Error('Releases are made from main, with nothing left to commit.')
+    run('git', 'fetch', '--quiet', 'origin', 'main')
     const commit = run('git', 'rev-parse', 'HEAD')
-    if (commit !== run('git', 'rev-parse', 'origin/main')) stop('main is not the same here and on GitHub. Pull or push first.')
-    if (run('git', 'tag', '--list', tag)) stop(`${tag} is released already. Raise the version first.`)
-    console.log(run('sh', 'check.sh'))
-    console.log(run('gh', 'release', 'create', tag, '--target', commit, '--title', `hemotable ${version}`, '--notes', notes(read('CHANGELOG.md'), version)))
-    run('git', 'fetch', '--quiet', '--tags', 'origin')
-  } else stop('Usage: node release.mts patch|minor|major|publish')
+    if (commit !== run('git', 'rev-parse', 'origin/main')) throw new Error('main is not the same here and on GitHub. Pull or push first.')
+    if (run('git', 'ls-remote', '--tags', 'origin', `refs/tags/${tag}`)) throw new Error(`${tag} is released already. Raise the version first.`)
+    if (notes(changelog, 'Unreleased')) throw new Error('CHANGELOG.md still has something under "Unreleased". Raise the version first.')
+    if (!notes(changelog, version)) throw new Error(`CHANGELOG.md says nothing about ${version}.`)
+    execFileSync('sh', ['check.sh'], { cwd: root, stdio: 'inherit' })
+    console.log(run('gh', 'release', 'create', tag, '--target', commit, '--title', `hemotable ${version}`, '--notes', notes(changelog, version)))
+  } else throw new Error('Usage: node release.mts patch|minor|major|publish')
+}
+
+if (import.meta.main) {
+  try { main(process.argv[2]) } catch (error) {
+    console.error((error as Error).message)
+    process.exitCode = 1
+  }
 }

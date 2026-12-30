@@ -10,6 +10,8 @@
 
 **Spec:** [2026-12-29-blood-table-design.md](../specs/2026-12-29-blood-table-design.md). Read it first. This plan covers step 1 of its section 11. Steps 2 to 5 get their own plans, because each step's check can change what comes next. A roadmap is at the end.
 
+> **Changed on 2026-12-30, after this plan was done:** the name is `hemotable`, the download may take 33 KB in step 1 and 50 KB in the end, and the engine is embedded as denser text than base64. Below, the plan still says what was true when it was carried out.
+
 ## Global Constraints
 
 - **Reference:** TanStack Table 9.3.8, commit `fd32d8eaf8140fc2c1eba45fa923d50c171a0cf4`. Where this plan is silent on behavior, its source decides.
