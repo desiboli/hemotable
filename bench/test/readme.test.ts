@@ -20,11 +20,9 @@ test('the results page is what the files next to it give', () => {
   assert.equal(readFileSync(path.join(folder, 'README.md'), 'utf8'), page(folder))
 })
 
-/** These were measured before the order was swapped. Empty this list after the full run. */
-const unswapped: ReadonlyArray<string> = ['scenarios.json', 'pages.json']
 for (const file of ['scenarios.json', 'lists.json', 'pages.json', 'rows.json', 'fresh.json'])
-  test(`${unswapped.includes(file) ? 'not yet: ' : ''}each contender goes first in half of the runs of every case in ${file}`, () => {
-    assert.equal(isSwapped(JSON.parse(readFileSync(path.join(folder, file), 'utf8')).rows), !unswapped.includes(file))
+  test(`each contender goes first in half of the runs of every case in ${file}`, () => {
+    assert.ok(isSwapped(JSON.parse(readFileSync(path.join(folder, file), 'utf8')).rows))
   })
 
 // All that follows uses files that are made here, so that new measurements do not change it.
