@@ -50,13 +50,13 @@ This rule was chosen after a first look at the results. The rule before it compa
 
 | Table on this page | Our table | Started (UTC) | Load | TanStack's second pass differed, middle / most | Ours differed, middle / most | We went first, in the first and second pass |
 | --- | --- | --- | --- | --- | --- | --- |
-| TanStack's scenarios | `2e9429f` | 2026-12-29 23:42 | 3.32 to 10.41 | 2% / 68% | 3% / 71% | 93 and 93 of 186. At the largest size 39 and 3 of 42 |
-| With both lists read | `2e9429f` | 2026-12-29 23:50 | 8.10 to 11.90 | 3% / 21% | 4% / 22% | 21 and 21 of 42. At the largest size 21 and 21 of 42 |
-| Page tasks | `2e9429f` | 2026-12-29 23:34 | 3.24 to 6.59 | 1% / 11% | 1% / 4% | 10 and 11 of 21. At the largest size 3 and 4 of 7 |
-| Page tasks with all rows read | `2e9429f` | 2026-12-29 23:38 | 2.94 to 5.72 | 2% / 11% | 2% / 20% | 10 and 11 of 21. At the largest size 3 and 4 of 7 |
-| Without saved work | `2e9429f` | 2026-12-29 23:52 | 4.79 to 8.22 | 4% / 18% | 2% / 12% | 7 and 7 of 14. At the largest size 2 and 2 of 4 |
-| The first table of a page | `2e9429f` | 2026-12-29 23:55 | 3.67 to 4.80 |  |  |  |
-| The harness and compiled code | `2e9429f` | 2026-12-29 23:56 | 2.94 to 5.22 |  |  |  |
+| TanStack's scenarios | `d6a89f2` | 2026-12-29 23:42 | 3.32 to 10.41 | 2% / 68% | 3% / 71% | 93 and 93 of 186. At the largest size 39 and 3 of 42 |
+| With both lists read | `d6a89f2` | 2026-12-29 23:50 | 8.10 to 11.90 | 3% / 21% | 4% / 22% | 21 and 21 of 42. At the largest size 21 and 21 of 42 |
+| Page tasks | `d6a89f2` | 2026-12-29 23:34 | 3.24 to 6.59 | 1% / 11% | 1% / 4% | 10 and 11 of 21. At the largest size 3 and 4 of 7 |
+| Page tasks with all rows read | `d6a89f2` | 2026-12-29 23:38 | 2.94 to 5.72 | 2% / 11% | 2% / 20% | 10 and 11 of 21. At the largest size 3 and 4 of 7 |
+| Without saved work | `d6a89f2` | 2026-12-29 23:52 | 4.79 to 8.22 | 4% / 18% | 2% / 12% | 7 and 7 of 14. At the largest size 2 and 2 of 4 |
+| The first table of a page | `d6a89f2` | 2026-12-29 23:55 | 3.67 to 4.80 |  |  |  |
+| The harness and compiled code | `d6a89f2` | 2026-12-29 23:56 | 2.94 to 5.22 |  |  |  |
 
 - **Load.** The load average was 2.94 to 11.90 during these measurements, on 14 cores. Each row in the files has its own.
 - **TanStack's harness.** The scenarios, the TanStack driver, warm-up, sampling and output hashing are TanStack's own and unchanged. [Our driver](../../src/drivers/ours.ts) is one call. The page tasks ([`pages.ts`](../../src/scenarios/pages.ts)), the stricter variants ([`variants.ts`](../../src/variants.ts)) and the runner that opens the pages and takes the turns ([`run-ours.ts`](../../src/run-ours.ts)) are ours.
@@ -456,22 +456,22 @@ Step 1 may take at most 1.20 times as long as the spike, our earlier prototype i
 
 | Run | Started (UTC) | Machine | Our table | Load | `page-open` | `page-sort-number` | `page-sort-text` | `page-flip` | `page-filter` |  |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 2026-12-29 18:10 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `699ff80` | 3.74 to 5.25 | 1.145 | 0.674 | 1.083 | 0.674 | 1.079 | passed |
-| 2 | 2026-12-29 18:23 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `699ff80` | 2.76 to 4.35 | **1.242** | 0.705 | 1.192 | 0.645 | 1.138 | **failed**, too slow in `page-open` |
-| 3 | 2026-12-29 18:31 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd` | 2.17 to 3.25 | 1.092 | 0.701 | 1.055 | 0.628 | 1.010 | passed |
-| 4 | 2026-12-29 18:36 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd` | 2.10 to 2.94 | 1.064 | 0.741 | 1.054 | 0.638 | 0.997 | passed |
-| 5 | 2026-12-29 18:48 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd` | 2.64 to 3.07 | 1.104 | 0.714 | 1.033 | 0.639 | 0.961 | passed |
-| 6 | 2026-12-29 19:41 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd with changes` | 1.29 to 2.86 | 1.066 | 0.704 | 0.994 | 0.637 | 0.974 | passed |
-| 7 | 2026-12-29 19:43 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `96f6fdd with changes` | 2.51 to 3.32 | 1.061 | 0.671 | 1.017 | 0.653 | 0.976 | passed |
-| 8 | 2026-12-29 19:47 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `e0719e2` | 3.08 to 4.47 | 1.050 | 0.670 | 0.996 | 0.643 | 0.974 | passed |
-| 9 | 2026-12-29 19:59 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `e0719e2` | 4.09 to 5.69 | 1.043 | 0.678 | 0.957 | 0.657 | 0.985 | passed |
-| 10 | 2026-12-29 20:36 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `1285b96` | 1.55 to 2.22 | 1.028 | 0.652 | 1.033 | 0.653 | 0.952 | passed |
-| 11 | 2026-12-29 23:34 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `2e9429f` | 4.99 to 6.19 | 1.092 | 0.664 | 1.014 | 0.645 | 0.967 | passed |
-| 12 | 2026-12-29 23:59 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `2e9429f` | 4.22 to 5.01 | 1.090 | 0.673 | 1.010 | 0.649 | 0.981 | passed |
+| 1 | 2026-12-29 18:10 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `c02ba23` | 3.74 to 5.25 | 1.145 | 0.674 | 1.083 | 0.674 | 1.079 | passed |
+| 2 | 2026-12-29 18:23 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `c02ba23` | 2.76 to 4.35 | **1.242** | 0.705 | 1.192 | 0.645 | 1.138 | **failed**, too slow in `page-open` |
+| 3 | 2026-12-29 18:31 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `ba0157c` | 2.17 to 3.25 | 1.092 | 0.701 | 1.055 | 0.628 | 1.010 | passed |
+| 4 | 2026-12-29 18:36 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `ba0157c` | 2.10 to 2.94 | 1.064 | 0.741 | 1.054 | 0.638 | 0.997 | passed |
+| 5 | 2026-12-29 18:48 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `ba0157c` | 2.64 to 3.07 | 1.104 | 0.714 | 1.033 | 0.639 | 0.961 | passed |
+| 6 | 2026-12-29 19:41 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `ba0157c with changes` | 1.29 to 2.86 | 1.066 | 0.704 | 0.994 | 0.637 | 0.974 | passed |
+| 7 | 2026-12-29 19:43 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `ba0157c with changes` | 2.51 to 3.32 | 1.061 | 0.671 | 1.017 | 0.653 | 0.976 | passed |
+| 8 | 2026-12-29 19:47 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `3c93a9e` | 3.08 to 4.47 | 1.050 | 0.670 | 0.996 | 0.643 | 0.974 | passed |
+| 9 | 2026-12-29 19:59 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `3c93a9e` | 4.09 to 5.69 | 1.043 | 0.678 | 0.957 | 0.657 | 0.985 | passed |
+| 10 | 2026-12-29 20:36 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `bab2f68` | 1.55 to 2.22 | 1.028 | 0.652 | 1.033 | 0.653 | 0.952 | passed |
+| 11 | 2026-12-29 23:34 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `d6a89f2` | 4.99 to 6.19 | 1.092 | 0.664 | 1.014 | 0.645 | 0.967 | passed |
+| 12 | 2026-12-29 23:59 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `d6a89f2` | 4.22 to 5.01 | 1.090 | 0.673 | 1.010 | 0.649 | 0.981 | passed |
 
-- **Runs that failed:** run 2 with `699ff80`.
-- **After `699ff80`**, copying text into the engine was made faster (`96f6fdd`). The limit and the spike stayed as they were.
-- **`96f6fdd with changes`** is the code of `e0719e2` just before it was committed. That commit reads single values faster. Before it, `sort-custom`, `filter-custom` and `read-values` were slower than TanStack at their largest size.
+- **Runs that failed:** run 2 with `c02ba23`.
+- **After `c02ba23`**, copying text into the engine was made faster (`ba0157c`). The limit and the spike stayed as they were.
+- **`ba0157c with changes`** is the code of `3c93a9e` just before it was committed. That commit reads single values faster. Before it, `sort-custom`, `filter-custom` and `read-values` were slower than TanStack at their largest size.
 
 ## Download size
 
@@ -479,7 +479,7 @@ Minified and compressed with Brotli, dependencies included, both measured the sa
 
 |  | Bytes |
 | --- | --- |
-| Ours, `2e9429f` | 37,218 |
+| Ours, `d6a89f2` | 37,218 |
 | TanStack: core table only | 6,627 |
 | TanStack: sort, filter and paginate | 13,301 |
 | TanStack: everything | 28,767 |

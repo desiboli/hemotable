@@ -230,8 +230,8 @@ Step 1 may take at most ${gates.at(-1)!.limit.toFixed(2)} times as long as the s
 ${table(['Run', 'Started (UTC)', 'Machine', 'Our table', 'Load', ...tasks.map((id) => `\`${id}\``), ''], gates.map((gate) => [String(gate.run), time(gate), `${gate.machine}, ${gate.system}, Chromium ${gate.chromium}`, `\`${gate.table}\``, range(gate.tasks.flatMap((task) => task.load)), ...tasks.map((id) => { const { ratio } = gate.tasks.find((task) => task.id === id)!; return bold(ratio.toFixed(3), ratio > gate.limit) }), gate.passed ? 'passed' : `**failed**${whyFailed(gate)}`]))}
 
 - **Runs that failed:** ${gates.filter(({ passed }) => !passed).map((gate) => `run ${gate.run} with \`${gate.table}\``).join(', ') || 'none'}.
-- **After \`699ff80\`**, copying text into the engine was made faster (\`96f6fdd\`). The limit and the spike stayed as they were.
-- **\`96f6fdd with changes\`** is the code of \`e0719e2\` just before it was committed. That commit reads single values faster. Before it, \`sort-custom\`, \`filter-custom\` and \`read-values\` were slower than TanStack at their largest size.
+- **After \`c02ba23\`**, copying text into the engine was made faster (\`ba0157c\`). The limit and the spike stayed as they were.
+- **\`ba0157c with changes\`** is the code of \`3c93a9e\` just before it was committed. That commit reads single values faster. Before it, \`sort-custom\`, \`filter-custom\` and \`read-values\` were slower than TanStack at their largest size.
 
 ## Download size
 
