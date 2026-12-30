@@ -1,9 +1,9 @@
 {
- "startedAt": "2026-12-29T23:59:51.283Z",
- "table": "d6a89f2",
+ "startedAt": "2026-12-30T00:25:47.123Z",
+ "table": "cb4504f",
  "tanstack": "9.3.8",
  "bytes": {
-  "ours": 37218,
+  "ours": 31314,
   "tanstack": {
    "Core table only": 6627,
    "Sort, filter and paginate": 13301,

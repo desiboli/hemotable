@@ -2,7 +2,7 @@
 
 <!-- Written by src/readme.ts from the files in this folder. Do not edit it by hand. -->
 
-Our table against TanStack Table 9.3.8, measured on 2026-12-29. Step 1 covers opening a table, sorting, filtering, searching and pages.
+Our table against TanStack Table 9.3.8, measured on 2026-12-29 and 2026-12-30. Step 1 covers opening a table, sorting, filtering, searching and pages.
 
 |  | Faster | Within noise | Slower |
 | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ Our table against TanStack Table 9.3.8, measured on 2026-12-29. Step 1 covers op
 - **In the page tasks:** none.
 - **In the page tasks with all rows read:** none.
 - **Without saved work:** none.
-- **In the first table of a new page:** 100 rows (1.60 and 1.65).
+- **In the first table of a new page:** 100 rows (1.59 and 1.58).
 
 **"Faster" and "slower" mean by more than 10% in both of two passes.** Anything else is "within noise". We were slower by more than that in only one of the passes in these cases:
 
@@ -55,7 +55,7 @@ This rule was chosen after a first look at the results. The rule before it compa
 | Page tasks | `d6a89f2` | 2026-12-29 23:34 | 3.24 to 6.59 | 1% / 11% | 1% / 4% | 10 and 11 of 21. At the largest size 3 and 4 of 7 |
 | Page tasks with all rows read | `d6a89f2` | 2026-12-29 23:38 | 2.94 to 5.72 | 2% / 11% | 2% / 20% | 10 and 11 of 21. At the largest size 3 and 4 of 7 |
 | Without saved work | `d6a89f2` | 2026-12-29 23:52 | 4.79 to 8.22 | 4% / 18% | 2% / 12% | 7 and 7 of 14. At the largest size 2 and 2 of 4 |
-| The first table of a page | `d6a89f2` | 2026-12-29 23:55 | 3.67 to 4.80 |  |  |  |
+| The first table of a page | `cb4504f` | 2026-12-30 00:24 | 5.28 to 7.41 |  |  |  |
 | The harness and compiled code | `d6a89f2` | 2026-12-29 23:56 | 2.94 to 5.22 |  |  |  |
 
 - **Load.** The load average was 2.94 to 11.90 during these measurements, on 14 cores. Each row in the files has its own.
@@ -414,12 +414,12 @@ Our table compiles and starts its engine the first time a page sorts or searches
 
 | Rows | TanStack, ms | Ours, ms | The engine's start alone, ms | TanStack ÷ ours | Again | Second pass differed, TanStack / ours | Faster |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 100 | 2.165 (2.020 to 2.395) | 3.455 (3.345 to 4.025) | 1.345 (1.260 to 1.465) | 0.62 | 0.60 | 4% / 1% | **TanStack** |
-| 1,000 | 3.460 (3.375 to 3.615) | 3.620 (3.510 to 3.830) | 1.355 (1.290 to 1.420) | 0.95 | 0.96 | 2% / 1% | **within noise** |
-| 10,000 | 8.640 (8.465 to 9.480) | 5.080 (4.890 to 5.365) | 1.330 (1.240 to 1.445) | 1.70 | 1.67 | 1% / 0% | ours |
-| 100,000 | 95.695 (93.170 to 98.475) | 20.125 (19.765 to 20.900) | 1.330 (1.285 to 1.395) | 4.75 | 4.74 | 0% / 0% | ours |
+| 100 | 2.055 (2.000 to 2.210) | 3.255 (3.070 to 3.445) | 1.250 (1.175 to 1.505) | 0.63 | 0.63 | 2% / 2% | **TanStack** |
+| 1,000 | 3.525 (3.350 to 4.150) | 3.490 (3.320 to 4.045) | 1.270 (1.165 to 1.420) | 1.01 | 0.98 | 3% / 0% | **within noise** |
+| 10,000 | 8.610 (8.400 to 9.255) | 4.970 (4.840 to 5.225) | 1.240 (1.155 to 1.300) | 1.73 | 1.74 | 0% / 1% | ours |
+| 100,000 | 95.570 (93.135 to 99.080) | 20.005 (19.590 to 21.350) | 1.245 (1.210 to 1.345) | 4.77 | 4.77 | 0% / 0% | ours |
 
-- **The engine's start** is part of our time at every size, so it weighs most in small tables. By the 10% rule, we were slower at 1 of these 4 sizes: we took 1.60 and 1.65 times as long as TanStack at 100 rows.
+- **The engine's start** is part of our time at every size, so it weighs most in small tables. By the 10% rule, we were slower at 1 of these 4 sizes: we took 1.59 and 1.58 times as long as TanStack at 100 rows.
 - The start was timed in pages of its own, so it is not an exact part of the time next to it. Downloading and parsing the script is in none of these numbers.
 
 ## The harness and compiled code
@@ -468,6 +468,7 @@ Step 1 may take at most 1.20 times as long as the spike, our earlier prototype i
 | 10 | 2026-12-29 20:36 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `bab2f68` | 1.55 to 2.22 | 1.028 | 0.652 | 1.033 | 0.653 | 0.952 | passed |
 | 11 | 2026-12-29 23:34 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `d6a89f2` | 4.99 to 6.19 | 1.092 | 0.664 | 1.014 | 0.645 | 0.967 | passed |
 | 12 | 2026-12-29 23:59 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `d6a89f2` | 4.22 to 5.01 | 1.090 | 0.673 | 1.010 | 0.649 | 0.981 | passed |
+| 13 | 2026-12-30 00:24 | Apple M3 Max, 36 GB, Darwin 27.2.0, Chromium 161.0.8219.4 | `cb4504f` | 7.19 to 10.08 | 1.110 | 0.696 | 1.051 | 0.646 | 1.014 | passed |
 
 - **Runs that failed:** run 2 with `c02ba23`.
 - **After `c02ba23`**, copying text into the engine was made faster (`ba0157c`). The limit and the spike stayed as they were.
@@ -479,12 +480,12 @@ Minified and compressed with Brotli, dependencies included, both measured the sa
 
 |  | Bytes |
 | --- | --- |
-| Ours, `d6a89f2` | 37,218 |
+| Ours, `cb4504f` | 31,314 |
 | TanStack: core table only | 6,627 |
 | TanStack: sort, filter and paginate | 13,301 |
 | TanStack: everything | 28,767 |
 
-- **Compare ours with "sort, filter and paginate".** That part comes closest to what step 1 covers. Ours is **2.80 times as large**.
+- **Compare ours with "sort, filter and paginate".** That part comes closest to what step 1 covers. Ours is **2.36 times as large**.
 - **That part of TanStack does more** than sort, filter and paginate. Its core has headers, header groups and footer groups, nested rows (`getSubRows`), `getRowsInDisplayOrder`, the option `mergeOptions`, and state in atoms that can be watched one by one. Ours has none of these. Ours has the search over all columns, which that part leaves out.
 - **"Everything" has far more in it:** besides headers and the rest of the core, it has grouping, aggregation, facets, expanding, row selection, cell selection and spanning, row pinning, and column visibility, order, pinning, sizing and resizing. Ours has none of these yet, and it will grow as they are added.
 
