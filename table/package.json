@@ -1,0 +1,38 @@
+{
+  "name": "hemotable",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "A headless table library with TanStack Table's names and answers, and an engine in Blood",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/desiboli/hemotable.git",
+    "directory": "table"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE-BLOOD",
+    "LICENSE-TANSTACK"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node finish-build.mjs",
+    "prepack": "npm run build",
+    "test": "vitest run",
+    "test:package": "npm run build && node check-package.mjs",
+    "types": "tsc --noEmit && tsc --noEmit -p src"
+  },
+  "devDependencies": {
+    "@tanstack/table-core": "9.3.8",
+    "@types/node": "^26.6.12",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,202 @@
+/// Ordering kernels: stable radix sorts that turn a column of numbers or text into ranks.
+///
+/// Every text column reaches the sorter as bytes whose plain byte order IS the wanted order, so there
+/// is one sorter. `ends` holds n+1 offsets, and `bytes` has 8 spare bytes after the last string.
+namespace hemotable
+
+priv const TOP: u64 = 0x8000_0000_0000_0000
+priv const ALL: u64 = 0xffff_ffff_ffff_ffff
+priv const FAILED: u32 = 0xffff_ffffu32
+
+/// Order-preserving key: -0 equals +0, and NaN sorts after everything, as in TanStack's `basic`.
+@inline
+@overflow(wrap)
+priv fn f64_key(x: f64) -> u64 {
+    if x != x { return ALL }
+    let b = std.f64.to_bits(x + 0.0)
+    if b >= TOP { b ^ ALL } else { b | TOP }
+}
+
+/// Seven bytes of the string at `depth`, then how many bytes were left (8 means more follow). The
+/// count keeps "ab" ahead of "ab\0" and tells equal-and-finished apart from equal-so-far.
+@inline
+@overflow(wrap)
+priv fn chunk(bytes: [u8], ends: [u32], row: u32, depth: u64) -> u64 {
+    let r = row.to_u64()
+    let at = ends[r].to_u64() + depth
+    let end = ends[r + 1].to_u64()
+    if at >= end { return 0 }
+    let left = end - at
+    let raw = std.bytes.load_u64_be(bytes, at)
+    if left > 7 { (raw & 0xffff_ffff_ffff_ff00) | 8 }
+    else { (raw & (ALL << (64 - left * 8))) | left }
+}
+
+@overflow(wrap)
+priv fn insertion(mut k: [u64], mut v: [u32]) {
+    for i: u64 in 1..k.len {
+        let key = k[i]
+        let val = v[i]
+        let j: u64 = i
+        while j > 0 && k[j - 1] > key {
+            k[j] = k[j - 1]
+            v[j] = v[j - 1]
+            j -= 1
+        }
+        k[j] = key
+        v[j] = val
+    }
+}
+
+@overflow(wrap)
+priv fn scatter(k: [u64], v: [u32], mut k2: [u64], mut v2: [u32], shift: u64, bits: u64, mut count: [u32]) {
+    let size = 1u64 << bits
+    let mask = size - 1
+    for i: u64 in 0..size { count[i] = 0u32 }
+    for i: u64 in 0..k.len { count[(k[i] >> shift) & mask] += 1u32 }
+    let sum = 0u32
+    for i: u64 in 0..size {
+        let c = count[i]
+        count[i] = sum
+        sum += c
+    }
+    for i: u64 in 0..k.len {
+        let key = k[i]
+        let d = (key >> shift) & mask
+        let to = count[d].to_u64()
+        count[d] += 1u32
+        k2[to] = key
+        v2[to] = v[i]
+    }
+}
+
+/// Stable sort of `k`, carrying `v`. Radix digits that are the same in every key are skipped.
+@overflow(wrap)
+priv fn sort_pairs(mut k: [u64], mut v: [u32], mut k2: [u64], mut v2: [u32], mut count: [u32]) {
+    let n = k.len
+    if n <= 40 { insertion(mut k, mut v); return }
+    let first = k[0]
+    let varies: u64 = 0
+    for i: u64 in 1..n { varies = varies | (k[i] ^ first) }
+    let bits: u64 = if n < 6000 { 8 } else { 11 }
+    let mask = (1u64 << bits) - 1
+    let shift: u64 = 0
+    let flipped = false
+    while shift < 64 && (varies >> shift) != 0 {
+        // Start each digit at a bit that varies, so gaps between used bits cost nothing.
+        shift += (varies >> shift).trailing_zeros()
+        if ((varies >> shift) & mask) != 0 {
+            if flipped { scatter(k2, v2, mut k, mut v, shift, bits, mut count) }
+            else { scatter(k, v, mut k2, mut v2, shift, bits, mut count) }
+            flipped = !flipped
+        }
+        shift += bits
+    }
+    if flipped {
+        for i: u64 in 0..n { k[i] = k2[i]; v[i] = v2[i] }
+    }
+}
+
+/// `rank[row]` counts the distinct values before the row's own. Returns how many there are.
+@overflow(wrap)
+priv fn write_ranks(perm: [u32], same: [u8], mut rank: [u32]) -> u32 {
+    let n = perm.len
+    if n == 0 { return 0u32 }
+    let r = 0u32
+    for i: u64 in 0..n {
+        if i > 0 && same[i] == 0u8 { r += 1u32 }
+        rank[perm[i].to_u64()] = r
+    }
+    r + 1u32
+}
+
+@overflow(wrap)
+pub fn order_f64(vals: [f64], mut perm: [u32], mut rank: [u32]) -> u32 {
+    let n = vals.len
+    let k = Vec.filled(n, 0u64)
+    for i: u64 in 0..n { k[i] = f64_key(vals[i]); perm[i] = i.to_u32() }
+    let k2 = Vec.filled(n, 0u64)
+    let v2 = Vec.filled(n, 0u32)
+    let count = Vec.filled(2048u64, 0u32)
+    sort_pairs(mut k, mut perm, mut k2, mut v2, mut count)
+    let same = Vec.filled(n, 0u8)
+    for i: u64 in 1..n { if k[i] == k[i - 1] { same[i] = 1u8 } }
+    write_ranks(perm, same, mut rank)
+}
+
+@overflow(wrap)
+pub fn order_bytes(bytes: [u8], ends: [u32], mut perm: [u32], mut rank: [u32]) -> u32 {
+    let n = perm.len
+    for i: u64 in 0..n { perm[i] = i.to_u32() }
+    if n == 0 { return 0u32 }
+    let k = Vec.filled(n, 0u64)
+    let k2 = Vec.filled(n, 0u64)
+    let v2 = Vec.filled(n, 0u32)
+    let count = Vec.filled(2048u64, 0u32)
+    let same = Vec.filled(n, 0u8)
+    let todo: Vec<(u32, u32, u32)> = [(0u32, n.to_u32(), 0u32)]
+    while todo.len() > 0 {
+        let (a, b, d) = todo[todo.len() - 1]
+        todo.truncate(todo.len() - 1)
+        let lo = a.to_u64()
+        let hi = b.to_u64()
+        let depth = d.to_u64()
+        for i: u64 in lo..hi { k[i] = chunk(bytes, ends, perm[i], depth) }
+        sort_pairs(mut k[lo..hi], mut perm[lo..hi], mut k2[lo..hi], mut v2[lo..hi], mut count)
+        let start: u64 = lo
+        while start < hi {
+            let key = k[start]
+            let stop: u64 = start + 1
+            while stop < hi && k[stop] == key { stop += 1 }
+            if stop - start > 1 {
+                if (key & 0xff) == 8 { todo.push((start.to_u32(), stop.to_u32(), (depth + 7).to_u32())) }
+                else { for i: u64 in start + 1..stop { same[i] = 1u8 } }
+            }
+            start = stop
+        }
+    }
+    write_ranks(perm, same, mut rank)
+}
+
+@inline
+@overflow(wrap)
+priv fn lower(c: u8) -> u8 { if c.wrapping_sub(65u8) < 26u8 { c + 32u8 } else { c } }
+
+@inline
+priv fn is_digit(c: u8) -> bool { c.wrapping_sub(48u8) < 10u8 }
+
+/// Rewrites ASCII text so that byte order equals TanStack's alphanumeric order. A number becomes a
+/// marker, its digit count and its digits. The marker sorts after text at the start of a string and
+/// before text later on, which is what `compareChunks` does.
+@overflow(wrap)
+priv fn natural(bytes: [u8], ends: [u32], fold: bool, mut out: Vec<u8>, mut out_ends: [u32]) {
+    let n = ends.len - 1
+    for r: u64 in 0..n {
+        let from = ends[r].to_u64()
+        let to = ends[r + 1].to_u64()
+        out_ends[r] = out.len().to_u32()
+        let i: u64 = from
+        while i < to {
+            let c = bytes[i]
+            if !is_digit(c) {
+                out.push((if fold { lower(c) } else { c }) + 2u8)
+                i += 1
+                continue
+            }
+            out.push(if i == from { 0xffu8 } else { 1u8 })
+            while i < to && bytes[i] == 48u8 { i += 1 }
+            let digits: u64 = i
+            while i < to && is_digit(bytes[i]) { i += 1 }
+            let count = i - digits
+            if count < 255 { out.push(count.to_u8()) }
+            else {
+                out.push(255u8)
+                for s: u64 in 0..4 { out.push(((count >> (24 - s * 8)) & 0xff).to_u8()) }
+            }
+            for j: u64 in digits..i { out.push(bytes[j]) }
+        }
+    }
+    out_ends[n] = out.len().to_u32()
+    for _ in 0u64..8 { out.push(0u8) }
+}
+

@@ -1,0 +1,13 @@
+{
+ "startedAt": "2026-12-30T00:25:47.123Z",
+ "table": "cb4504f",
+ "tanstack": "9.3.8",
+ "bytes": {
+  "ours": 31314,
+  "tanstack": {
+   "Core table only": 6627,
+   "Sort, filter and paginate": 13301,
+   "Everything": 28767
+  }
+ }
+}

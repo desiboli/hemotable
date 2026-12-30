@@ -1,0 +1,330 @@
+namespace hemotable
+
+pub const NOT_FOUND: i32 = -1
+pub const BAD_LENGTH: i32 = -2
+/// Slots and marks index vectors, so a wild one would exhaust memory.
+priv const MAX_SLOTS: u32 = 65_536u32
+
+/// `rank[row]` is 0 to distinct-1, or distinct for a missing value. `perm` lists the rows in rank order.
+pub struct Ranks { rank: Vec<u32>, perm: Vec<u32>, distinct: u32 }
+pub struct Text { bytes: Vec<u8>, ends: Vec<u32> }
+
+pub struct Table {
+    live: bool
+    rows: u32
+    ranks: Vec<Ranks>
+    texts: Vec<Text>
+    marks: Vec<Vec<u8>>
+    passing: Vec<u32>
+    passes: Vec<u8>
+    filtered: bool
+    order: Vec<u32>
+    ordered_by: Vec<u32>
+    sorted: bool
+    shown: Vec<u32>
+}
+
+pub fn new_table(rows: u32) -> Table {
+    Table { live: true, rows, ranks: [], texts: [], marks: [], passing: [], passes: [], filtered: false, order: [], ordered_by: [], sorted: false, shown: [] }
+}
+
+/// Moves the UTF-8 lead bytes of U+E000 to U+FFFF above those of the astral planes, so that byte order
+/// equals UTF-16 order. Text and needle both go through it.
+@inline
+@overflow(wrap)
+priv fn raise_lead(c: u8) -> u8 { if c == 0xeeu8 || c == 0xefu8 { c + 10u8 } else { c } }
+
+/// Written with vectors, because the compiler makes none when it builds for size.
+@overflow(wrap)
+priv fn copy_bytes(from: [u8], mut to: [u8], fold: bool) {
+    let n = from.len
+    if to.len != n { return }
+    let at: u64 = 0
+    while at + 16 <= n {
+        let v = std.simd.u8x16.load_slice(from, at)
+        if fold { v = std.simd.u8x16.to_ascii_lower(v) }
+        v = v + std.simd.boolx16.select_u8(std.simd.u8x16.in_range(v, 0xeeu8, 0xefu8), 10u8, 0u8)
+        std.simd.u8x16.store_slice(v, mut to, at)
+        at += 16
+    }
+    for i: u64 in at..n { to[i] = raise_lead(if fold { lower(from[i]) } else { from[i] }) }
+}
+
+/// Whether `ends` starts at 0 and never decreases.
+@overflow(wrap)
+priv fn ascending(ends: [u32]) -> bool {
+    let down = 0u32
+    for i: u64 in 1..ends.len { down = down | (if ends[i] < ends[i - 1] { 1u32 } else { 0u32 }) }
+    ends[0] == 0u32 && down == 0u32
+}
+
+/// Copies a text column. `flags` 1 lower-cases ASCII, 2 says `ends` counts UTF-16 units and not bytes.
+@overflow(wrap)
+pub fn set_text(mut t: Table, slot: u32, bytes: [u8], ends: [u32], flags: u32) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
+    let n = t.rows.to_u64()
+    if ends.len != n + 1 || !ascending(ends) { return BAD_LENGTH }
+    if (flags & 2u32) == 0u32 && ends[n].to_u64() > bytes.len { return BAD_LENGTH }
+    let own = Vec.filled(bytes.len + 8, 0u8)
+    copy_bytes(bytes, mut own[0..bytes.len], (flags & 1u32) != 0u32)
+    let to = Vec.filled(n + 1, 0u32)
+    if (flags & 2u32) == 0u32 { for i: u64 in 0..n + 1 { to[i] = ends[i] } }
+    else {
+        let units: u32 = 0u32
+        let at: u64 = 0
+        for r: u64 in 0..n + 1 {
+            while units < ends[r] {
+                if at >= bytes.len { return BAD_LENGTH }
+                let c = bytes[at]
+                units += if c >= 0xf0u8 { 2u32 } else { 1u32 }
+                at += if c < 0x80u8 { 1 } else if c < 0xe0u8 { 2 } else if c < 0xf0u8 { 3 } else { 4 }
+            }
+            if at > bytes.len { return BAD_LENGTH }
+            to[r] = at.to_u32()
+        }
+    }
+    while t.texts.len() <= slot.to_u64() { t.texts.push(Text { bytes: [], ends: [] }) }
+    t.texts[slot.to_u64()] = Text { bytes: move own, ends: move to }
+    0
+}
+
+@overflow(wrap)
+priv fn keep_ranks(mut t: Table, slot: u32, move perm: Vec<u32>, move rank: Vec<u32>, distinct: u32, missing: [u8]) -> i32 {
+    if missing.len > 0 {
+        // Missing rows get the rank after the last one, and move to the end of perm in data order.
+        let present: Vec<u32> = []
+        for i: u64 in 0..perm.len() { let r = perm[i]; if missing[r.to_u64()] == 0u8 { present.push(r) } }
+        for i: u64 in 0..missing.len { if missing[i] != 0u8 { rank[i] = distinct; present.push(i.to_u32()) } }
+        perm = move present
+    }
+    while t.ranks.len() <= slot.to_u64() { t.ranks.push(Ranks { rank: [], perm: [], distinct: 0u32 }) }
+    t.ranks[slot.to_u64()] = Ranks { rank: move rank, perm: move perm, distinct }
+    t.ordered_by.clear()
+    distinct.to_i32()
+}
+
+pub fn rank_numbers(mut t: Table, slot: u32, vals: [f64], missing: [u8]) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
+    let n = t.rows.to_u64()
+    if vals.len != n || (missing.len != 0 && missing.len != n) { return BAD_LENGTH }
+    let perm = Vec.filled(n, 0u32)
+    let rank = Vec.filled(n, 0u32)
+    let d = order_f64(vals, mut perm, mut rank)
+    keep_ranks(mut t, slot, move perm, move rank, d, missing)
+}
+
+pub fn rank_text(mut t: Table, slot: u32, text: u32, natural_order: u32, missing: [u8]) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
+    let n = t.rows.to_u64()
+    if missing.len != 0 && missing.len != n { return BAD_LENGTH }
+    if text.to_u64() >= t.texts.len() || t.texts[text.to_u64()].ends.len() != n + 1 { return NOT_FOUND }
+    let perm = Vec.filled(n, 0u32)
+    let rank = Vec.filled(n, 0u32)
+    let d: u32 = 0u32
+    if natural_order == 0u32 {
+        d = order_bytes(t.texts[text.to_u64()].bytes, t.texts[text.to_u64()].ends, mut perm, mut rank)
+    } else {
+        let from = t.texts[text.to_u64()].bytes.len()
+        let out = Vec.with_capacity<u8>(from + from / 2 + 16)
+        let ends = Vec.filled(n + 1, 0u32)
+        natural(t.texts[text.to_u64()].bytes, t.texts[text.to_u64()].ends, false, mut out, mut ends)
+        d = order_bytes(out, ends, mut perm, mut rank)
+    }
+    keep_ranks(mut t, slot, move perm, move rank, d, missing)
+}
+
+/// Ranks made in JavaScript by a custom sort function. A missing row holds `distinct`.
+@overflow(wrap)
+pub fn rank_set(mut t: Table, slot: u32, ranks: [u32], distinct: u32) -> i32 {
+    if slot >= MAX_SLOTS { return NOT_FOUND }
+    let n = t.rows.to_u64()
+    if ranks.len != n { return BAD_LENGTH }
+    let k = Vec.filled(n, 0u64)
+    let k2 = Vec.filled(n, 0u64)
+    let v2 = Vec.filled(n, 0u32)
+    let count = Vec.filled(2048u64, 0u32)
+    let perm = Vec.filled(n, 0u32)
+    let rank = Vec.filled(n, 0u32)
+    for i: u64 in 0..n {
+        if ranks[i] > distinct { return BAD_LENGTH }
+        k[i] = ranks[i].to_u64()
+        rank[i] = ranks[i]
+        perm[i] = i.to_u32()
+    }
+    sort_pairs(mut k, mut perm, mut k2, mut v2, mut count)
+    keep_ranks(mut t, slot, move perm, move rank, distinct, [])
+}
+
+@overflow(wrap)
+pub fn mark_set(mut t: Table, mark: u32, pass: [u8], join: u32) -> i32 {
+    if mark >= MAX_SLOTS { return NOT_FOUND }
+    let n = t.rows.to_u64()
+    if pass.len != n { return BAD_LENGTH }
+    while t.marks.len() <= mark.to_u64() { t.marks.push([]) }
+    if join == 0u32 || t.marks[mark.to_u64()].len() != n { t.marks[mark.to_u64()] = Vec.filled(n, 0u8) }
+    for i: u64 in 0..n { if pass[i] != 0u8 { t.marks[mark.to_u64()][i] = 1u8 } }
+    0
+}
+
+/// `join` 0 replaces the mark, 1 adds to it, so a search over several columns passes on any hit.
+@overflow(wrap)
+pub fn mark_find(mut t: Table, mark: u32, text: u32, needle: [u8], join: u32) -> i32 {
+    if mark >= MAX_SLOTS { return NOT_FOUND }
+    let n = t.rows.to_u64()
+    if text.to_u64() >= t.texts.len() || t.texts[text.to_u64()].ends.len() != n + 1 { return NOT_FOUND }
+    let hits = Vec.filled(n, 0u32)
+    let raised = Vec.with_capacity<u8>(needle.len)
+    for i: u64 in 0..needle.len { raised.push(raise_lead(needle[i])) }
+    let found = find_rows(t.texts[text.to_u64()].bytes, t.texts[text.to_u64()].ends, raised, mut hits).to_u64()
+    while t.marks.len() <= mark.to_u64() { t.marks.push([]) }
+    if join == 0u32 || t.marks[mark.to_u64()].len() != n { t.marks[mark.to_u64()] = Vec.filled(n, 0u8) }
+    for i: u64 in 0..found { t.marks[mark.to_u64()][hits[i].to_u64()] = 1u8 }
+    found.to_i32()
+}
+
+@overflow(wrap)
+pub fn filter(mut t: Table, marks: [u32]) -> i32 {
+    let n = t.rows.to_u64()
+    for m: u64 in 0..marks.len {
+        if marks[m].to_u64() >= t.marks.len() || t.marks[marks[m].to_u64()].len() != n { return NOT_FOUND }
+    }
+    t.sorted = false
+    t.filtered = marks.len > 0
+    t.passing.clear()
+    if !t.filtered { return t.rows.to_i32() }
+    let passes = Vec.filled(n, 1u8)
+    for m: u64 in 0..marks.len {
+        for i: u64 in 0..n { passes[i] = passes[i] & t.marks[marks[m].to_u64()][i] }
+    }
+    // Writes every row, and moves on after one that passes. Without a branch this takes a third of the time.
+    let passing = Vec.filled(n, 0u32)
+    let count: u64 = 0
+    for i: u64 in 0..n { passing[count] = i.to_u32(); count += passes[i].to_u64() }
+    passing.truncate(count)
+    t.passing = move passing
+    t.passes = move passes
+    count.to_i32()
+}
+
+/// `flags` per column: 1 is descending, 2 puts missing values first.
+@overflow(wrap)
+pub fn sort(mut t: Table, slots: [u32], flags: [u32]) -> i32 {
+    let n = t.rows.to_u64()
+    if flags.len != slots.len { return BAD_LENGTH }
+    for c: u64 in 0..slots.len {
+        if slots[c].to_u64() >= t.ranks.len() || t.ranks[slots[c].to_u64()].rank.len() != n { return NOT_FOUND }
+    }
+    t.shown.clear()
+    t.sorted = slots.len > 0
+    if !t.sorted { return (if t.filtered { t.passing.len().to_u32() } else { t.rows }).to_i32() }
+    let same = t.ordered_by.len() == slots.len * 2
+    for c: u64 in 0..slots.len {
+        if same { same = t.ordered_by[c * 2] == slots[c] && t.ordered_by[c * 2 + 1] == flags[c] }
+    }
+    if !same {
+        t.order = if slots.len == 1 { one_column(t.ranks[slots[0].to_u64()], flags[0]) } else { combine(t, slots, flags) }
+        t.ordered_by.clear()
+        for c: u64 in 0..slots.len { t.ordered_by.push(slots[c]); t.ordered_by.push(flags[c]) }
+    }
+    if !t.filtered { return t.rows.to_i32() }
+    let shown = Vec.filled(n, 0u32)
+    let count: u64 = 0
+    for i: u64 in 0..n { let r = t.order[i]; shown[count] = r; count += t.passes[r.to_u64()].to_u64() }
+    shown.truncate(count)
+    t.shown = move shown
+    count.to_i32()
+}
+
+/// One column needs no sort, because `perm` lists its rows by rank already, ties in data order and missing rows last.
+@overflow(wrap)
+priv fn one_column(ranks: Ranks, flags: u32) -> Vec<u32> {
+    let n = ranks.perm.len()
+    let present = n
+    while present > 0 && ranks.rank[ranks.perm[present - 1].to_u64()] == ranks.distinct { present -= 1 }
+    let order = Vec.filled(n, 0u32)
+    let first = (flags & 2u32) != 0u32
+    let to: u64 = if first { n - present } else { 0 }
+    let missing: u64 = if first { 0 } else { present }
+    for i: u64 in present..n { order[missing + i - present] = ranks.perm[i] }
+    if (flags & 1u32) == 0u32 { for i: u64 in 0..present { order[to + i] = ranks.perm[i] } }
+    else {
+        // From the last group of ties to the first, each one forward.
+        let end = present
+        while end > 0 {
+            let start = end - 1
+            let rank = ranks.rank[ranks.perm[start].to_u64()]
+            while start > 0 && ranks.rank[ranks.perm[start - 1].to_u64()] == rank { start -= 1 }
+            for i: u64 in start..end { order[to] = ranks.perm[i]; to += 1 }
+            end = start
+        }
+    }
+    move order
+}
+
+/// Packs ranks from the last column to the first. A full key is sorted before the next one starts, which a
+/// stable sort allows, so any number of columns works.
+@overflow(wrap)
+priv fn combine(t: Table, slots: [u32], flags: [u32]) -> Vec<u32> {
+    let n = t.rows.to_u64()
+    let perm = Vec.filled(n, 0u32)
+    for i: u64 in 0..n { perm[i] = i.to_u32() }
+    let k = Vec.filled(n, 0u64)
+    let k2 = Vec.filled(n, 0u64)
+    let v2 = Vec.filled(n, 0u32)
+    let count = Vec.filled(2048u64, 0u32)
+    let used: u64 = 0
+    let c: u64 = slots.len
+    while c > 0 {
+        c -= 1
+        let d = t.ranks[slots[c].to_u64()].distinct
+        let bits = 64 - d.to_u64().leading_zeros()
+        if used + bits > 64 {
+            sort_pairs(mut k, mut perm, mut k2, mut v2, mut count)
+            for i: u64 in 0..n { k[i] = 0 }
+            used = 0
+        }
+        let down = (flags[c] & 1u32) != 0u32
+        let first = (flags[c] & 2u32) != 0u32
+        let lift = if first { 1u32 } else { 0u32 }
+        for i: u64 in 0..n {
+            let r = t.ranks[slots[c].to_u64()].rank[perm[i].to_u64()]
+            let key = if r == d { if first { 0u32 } else { d } } else { lift + (if down { d - 1u32 - r } else { r }) }
+            k[i] = k[i] | (key.to_u64() << (used & 63))
+        }
+        used += bits
+    }
+    sort_pairs(mut k, mut perm, mut k2, mut v2, mut count)
+    move perm
+}
+
+/// `stage` 0 lists rows after filtering, in data order. 1 lists them after sorting.
+@overflow(wrap)
+pub fn window(t: Table, stage: u32, start: u32, mut out: [u32]) -> i32 {
+    let sorted = stage == 1u32 && t.sorted
+    let done: u64 = 0
+    let total = if t.filtered { t.passing.len() } else { t.rows.to_u64() }
+    while done < out.len && start.to_u64() + done < total {
+        let i = start.to_u64() + done
+        out[done] = if sorted { if t.filtered { t.shown[i] } else { t.order[i] } } else if t.filtered { t.passing[i] } else { i.to_u32() }
+        done += 1
+    }
+    done.to_i32()
+}
+
+/// Rows whose text contains `needle`, in row order. A hit that crosses into the next row is not one.
+@overflow(wrap)
+pub fn find_rows(bytes: [u8], ends: [u32], needle: [u8], mut rows: [u32]) -> u32 {
+    let n = ends.len - 1
+    let to = ends[n].to_u64()
+    let found: u64 = 0
+    let at: u64 = 0
+    let r: u64 = 0
+    while at < to {
+        let hit = std.bytes.find(bytes, at, to, needle)
+        if hit + needle.len > to || hit >= to { break }
+        while ends[r + 1].to_u64() <= hit { r += 1 }
+        let end = ends[r + 1].to_u64()
+        if hit + needle.len <= end { rows[found] = r.to_u32(); found += 1; at = end } else { at = hit + 1 }
+    }
+    found.to_u32()
+}

@@ -1,0 +1,317 @@
+namespace hemotable
+
+priv fn rows(t: Table, stage: u32) -> Vec<u32> {
+    let out = Vec.filled(t.rows.to_u64(), 0u32)
+    let got = window(t, stage, 0u32, mut out)
+    out.truncate(got.to_u64())
+    move out
+}
+
+test "missing rows go last or first as asked, in either direction" {
+    let t = new_table(4u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 0.0, 1.0, 3.0], [0u8, 1u8, 0u8, 0u8]) >= 0
+    assert sort(mut t, [0u32], [0u32]) == 4
+    assert rows(t, 1u32) == [2u32, 0u32, 3u32, 1u32]
+    assert sort(mut t, [0u32], [3u32]) == 4
+    assert rows(t, 1u32) == [1u32, 0u32, 3u32, 2u32]
+}
+
+test "one column sorts with all four flags, and ties keep data order" {
+    let t = new_table(7u32)
+    assert rank_numbers(mut t, 0u32, [2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0], [0u8, 1u8, 0u8, 0u8, 1u8, 0u8, 0u8]) >= 0
+    // The same with ranks from JavaScript, where a missing row holds `distinct`.
+    assert rank_set(mut t, 1u32, [1u32, 2u32, 0u32, 1u32, 2u32, 0u32, 1u32], 2u32) == 2
+    for slot: u32 in 0u32..2u32 {
+        assert sort(mut t, [slot], [0u32]) == 7
+        assert rows(t, 1u32) == [2u32, 5u32, 0u32, 3u32, 6u32, 1u32, 4u32]
+        assert sort(mut t, [slot], [1u32]) == 7
+        assert rows(t, 1u32) == [0u32, 3u32, 6u32, 2u32, 5u32, 1u32, 4u32]
+        assert sort(mut t, [slot], [2u32]) == 7
+        assert rows(t, 1u32) == [1u32, 4u32, 2u32, 5u32, 0u32, 3u32, 6u32]
+        assert sort(mut t, [slot], [3u32]) == 7
+        assert rows(t, 1u32) == [1u32, 4u32, 0u32, 3u32, 6u32, 2u32, 5u32]
+    }
+}
+
+test "a column where every row is missing, or none, and a table without rows" {
+    let t = new_table(3u32)
+    let empty = new_table(0u32)
+    assert rank_numbers(mut t, 0u32, [0.0, 0.0, 0.0], [1u8, 1u8, 1u8]) >= 0
+    assert rank_numbers(mut t, 1u32, [2.0, 1.0, 2.0], [0u8, 0u8, 0u8]) == 2
+    assert rank_numbers(mut empty, 0u32, [], []) == 0
+    for flags: u32 in 0u32..4u32 {
+        assert sort(mut t, [0u32], [flags]) == 3
+        assert rows(t, 1u32) == [0u32, 1u32, 2u32]
+        assert sort(mut t, [1u32], [flags]) == 3
+        assert rows(t, 1u32) == (if (flags & 1u32) == 0u32 { [1u32, 0u32, 2u32] } else { [0u32, 2u32, 1u32] })
+        assert sort(mut empty, [0u32], [flags]) == 0
+        assert rows(empty, 1u32).len() == 0
+    }
+}
+
+test "one column follows its saved order and does not sort" {
+    let t = new_table(4u32)
+    assert rank_numbers(mut t, 0u32, [1.0, 1.0, 2.0, 0.0], [0u8, 0u8, 0u8, 1u8]) >= 0
+    // Swapped by hand: a sort would put the tied rows back into data order.
+    t.ranks[0].perm[0] = 1u32
+    t.ranks[0].perm[1] = 0u32
+    assert sort(mut t, [0u32], [0u32]) == 4
+    assert rows(t, 1u32) == [1u32, 0u32, 2u32, 3u32]
+    assert sort(mut t, [0u32], [1u32]) == 4
+    assert rows(t, 1u32) == [2u32, 1u32, 0u32, 3u32]
+    assert sort(mut t, [0u32], [2u32]) == 4
+    assert rows(t, 1u32) == [3u32, 1u32, 0u32, 2u32]
+    assert sort(mut t, [0u32], [3u32]) == 4
+    assert rows(t, 1u32) == [3u32, 2u32, 1u32, 0u32]
+}
+
+test "a sort key wider than 64 bits still puts the first column first" {
+    let t = new_table(3000u32)
+    let first = Vec.filled(3000u64, 0.0f64)
+    let rest = Vec.filled(3000u64, 0.0f64)
+    for i: u64 in 0..3000 { first[i] = (i % 3).to_f64(); rest[i] = i.to_f64() }
+    assert rank_numbers(mut t, 0u32, first, []) == 3
+    for s: u32 in 1u32..7u32 { assert rank_numbers(mut t, s, rest, []) == 3000 }
+    assert sort(mut t, [0u32, 1u32, 2u32, 3u32, 4u32, 5u32, 6u32], [1u32, 1u32, 0u32, 0u32, 0u32, 0u32, 0u32]) == 3000
+    let got = rows(t, 1u32)
+    assert got[0] == 2999u32 && got[1] == 2996u32 && got[1000] == 2998u32 && got[2999] == 0u32
+}
+
+test "filtering keeps the sorted order, and unsorting returns to data order" {
+    let t = new_table(5u32)
+    assert rank_numbers(mut t, 0u32, [5.0, 4.0, 3.0, 2.0, 1.0], []) == 5
+    assert mark_set(mut t, 0u32, [1u8, 0u8, 1u8, 0u8, 1u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert rows(t, 0u32) == [0u32, 2u32, 4u32]
+    assert rows(t, 1u32) == [4u32, 2u32, 0u32]
+    assert sort(mut t, [], []) == 3
+    assert rows(t, 1u32) == [0u32, 2u32, 4u32]
+}
+
+test "text with UTF-16 lengths is cut where its characters end" {
+    let t = new_table(3u32)
+    let bytes: [u8] = "å😀bå"
+    assert set_text(mut t, 0u32, bytes, [0u32, 3u32, 4u32, 5u32], 2u32) == 0
+    let needle: [u8] = "å"
+    assert mark_find(mut t, 0u32, 0u32, needle, 0u32) == 2
+    assert filter(mut t, [0u32]) == 2
+    assert rows(t, 0u32) == [0u32, 2u32]
+}
+
+test "wrong lengths and unknown slots are refused" {
+    let t = new_table(2u32)
+    assert rank_numbers(mut t, 0u32, [1.0], []) == BAD_LENGTH
+    assert mark_set(mut t, 0u32, [1u8], 0u32) == BAD_LENGTH
+    assert sort(mut t, [7u32], [0u32]) == NOT_FOUND
+    assert filter(mut t, [7u32]) == NOT_FOUND
+    assert rank_text(mut t, 0u32, 7u32, 0u32, []) == NOT_FOUND
+}
+
+test "numbers: ties keep data order, -0 equals 0, NaN is last" {
+    let t = new_table(6u32)
+    assert rank_numbers(mut t, 0u32, [2.0, 0.0 / 0.0, 0.0, -1.5, -0.0, 2.0], []) == 4
+    assert sort(mut t, [0u32], [0u32]) == 6
+    assert rows(t, 1u32) == [3u32, 2u32, 4u32, 0u32, 5u32, 1u32]
+    assert sort(mut t, [0u32], [1u32]) == 6
+    assert rows(t, 1u32) == [1u32, 0u32, 5u32, 2u32, 4u32, 3u32]
+}
+
+test "natural order puts Item-2 before item-10" {
+    let t = new_table(5u32)
+    let bytes: [u8] = "item-10Item-27item-02"
+    assert set_text(mut t, 0u32, bytes, [0u32, 7u32, 13u32, 14u32, 14u32, 21u32], 1u32) == 0
+    assert rank_text(mut t, 0u32, 0u32, 1u32, []) == 4
+    assert sort(mut t, [0u32], [0u32]) == 5
+    assert rows(t, 1u32) == [3u32, 1u32, 4u32, 0u32, 2u32]
+}
+
+test "a search hit cannot span two rows, and joining adds hits" {
+    let t = new_table(5u32)
+    let bytes: [u8] = "asmithsmitha smile"
+    assert set_text(mut t, 0u32, bytes, [0u32, 2u32, 6u32, 11u32, 11u32, 18u32], 0u32) == 0
+    let smi: [u8] = "smi"
+    let as_: [u8] = "as"
+    assert mark_find(mut t, 0u32, 0u32, smi, 0u32) == 2
+    assert mark_find(mut t, 0u32, 0u32, as_, 1u32) == 1
+    assert filter(mut t, [0u32]) == 3
+    assert rows(t, 0u32) == [0u32, 2u32, 4u32]
+}
+
+test "an empty table sorts and filters" {
+    let t = new_table(0u32)
+    assert rank_numbers(mut t, 0u32, [], []) == 0
+    assert mark_set(mut t, 0u32, [], 0u32) == 0
+    assert filter(mut t, [0u32]) == 0
+    assert sort(mut t, [0u32], [1u32]) == 0
+}
+
+test "a sort with too few or too many flags is refused" {
+    let t = new_table(3u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 1.0, 2.0], []) == 3
+    assert rank_numbers(mut t, 1u32, [1.0, 2.0, 3.0], []) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert sort(mut t, [0u32, 1u32], [0u32]) == BAD_LENGTH
+    assert sort(mut t, [0u32], []) == BAD_LENGTH
+    assert sort(mut t, [], [0u32]) == BAD_LENGTH
+    assert rows(t, 1u32) == [1u32, 2u32, 0u32]
+}
+
+test "a refused filter leaves the earlier filter and order in place" {
+    let t = new_table(4u32)
+    assert rank_numbers(mut t, 0u32, [4.0, 3.0, 2.0, 1.0], []) == 4
+    assert filter(mut t, [7u32]) == NOT_FOUND
+    assert rows(t, 0u32) == [0u32, 1u32, 2u32, 3u32]
+    assert mark_set(mut t, 0u32, [1u8, 0u8, 1u8, 1u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert filter(mut t, [0u32, 7u32]) == NOT_FOUND
+    assert rows(t, 0u32) == [0u32, 2u32, 3u32]
+    assert rows(t, 1u32) == [3u32, 2u32, 0u32]
+    assert sort(mut t, [0u32], [1u32]) == 3
+    assert rows(t, 1u32) == [0u32, 2u32, 3u32]
+}
+
+test "a refused sort leaves the earlier order in place" {
+    let t = new_table(4u32)
+    assert rank_numbers(mut t, 0u32, [4.0, 3.0, 2.0, 1.0], []) == 4
+    assert sort(mut t, [7u32], [0u32]) == NOT_FOUND
+    assert rows(t, 1u32) == [0u32, 1u32, 2u32, 3u32]
+    assert mark_set(mut t, 0u32, [1u8, 0u8, 1u8, 1u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert sort(mut t, [0u32, 7u32], [0u32, 0u32]) == NOT_FOUND
+    assert rows(t, 1u32) == [3u32, 2u32, 0u32]
+}
+
+test "characters from U+E000 are found however the text was copied" {
+    let t = new_table(2u32)
+    let bytes: [u8] = "x！y"
+    let needle: [u8] = "！"
+    for flags: u32 in 0u32..4u32 {
+        let ends = if (flags & 2u32) == 0u32 { [0u32, 1u32, 5u32] } else { [0u32, 1u32, 3u32] }
+        assert set_text(mut t, 0u32, bytes, ends, flags) == 0
+        assert mark_find(mut t, 0u32, 0u32, needle, 0u32) == 1
+        assert filter(mut t, [0u32]) == 1
+        assert rows(t, 0u32) == [1u32]
+    }
+}
+
+test "ends that are not offsets into the bytes are refused" {
+    let t = new_table(2u32)
+    let bytes: [u8] = "abcd"
+    let needle: [u8] = "c"
+    assert set_text(mut t, 0u32, bytes, [0u32, 2u32, 4u32], 0u32) == 0
+    for flags: u32 in 0u32..4u32 {
+        assert set_text(mut t, 0u32, bytes, [1u32, 2u32, 4u32], flags) == BAD_LENGTH
+        assert set_text(mut t, 0u32, bytes, [0u32, 3u32, 2u32], flags) == BAD_LENGTH
+        assert set_text(mut t, 0u32, bytes, [0u32, 2u32, 5u32], flags) == BAD_LENGTH
+    }
+    let cut: [u8] = [97u8, 0xc3u8]
+    assert set_text(mut t, 0u32, cut, [0u32, 1u32, 2u32], 2u32) == BAD_LENGTH
+    assert mark_find(mut t, 0u32, 0u32, needle, 0u32) == 1
+}
+
+test "a new filter shows its rows in data order until the next sort" {
+    let t = new_table(3u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 2.0, 1.0], []) == 3
+    assert mark_set(mut t, 0u32, [1u8, 0u8, 0u8], 0u32) == 0
+    assert mark_set(mut t, 1u32, [1u8, 1u8, 1u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 1
+    assert sort(mut t, [0u32], [0u32]) == 1
+    assert filter(mut t, [1u32]) == 3
+    assert rows(t, 1u32) == [0u32, 1u32, 2u32]
+    assert sort(mut t, [7u32], [0u32]) == NOT_FOUND
+    assert rows(t, 1u32) == [0u32, 1u32, 2u32]
+    assert sort(mut t, [0u32], [0u32]) == 3
+    assert rows(t, 1u32) == [2u32, 1u32, 0u32]
+}
+
+test "none, some or all rows pass, as many as the count says, sorted or not" {
+    let t = new_table(5u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 1.0, 5.0, 2.0, 4.0], []) == 5
+    assert mark_set(mut t, 0u32, [0u8, 0u8, 0u8, 0u8, 0u8], 0u32) == 0
+    // Any byte but 0 lets a row pass.
+    assert mark_set(mut t, 1u32, [0u8, 255u8, 0u8, 1u8, 2u8], 0u32) == 0
+    assert mark_set(mut t, 2u32, [1u8, 1u8, 1u8, 1u8, 1u8], 0u32) == 0
+    assert mark_set(mut t, 3u32, [1u8, 0u8, 0u8, 0u8, 0u8], 0u32) == 0
+    // Each filter comes after one that let another number of rows pass.
+    for turn: u32 in 0u32..2u32 {
+        assert filter(mut t, [2u32]) == 5
+        assert rows(t, 0u32) == [0u32, 1u32, 2u32, 3u32, 4u32]
+        assert sort(mut t, [0u32], [turn]) == 5
+        assert rows(t, 1u32) == (if turn == 0u32 { [1u32, 3u32, 0u32, 4u32, 2u32] } else { [2u32, 4u32, 0u32, 3u32, 1u32] })
+        assert filter(mut t, [0u32]) == 0
+        assert rows(t, 0u32).len() == 0
+        assert sort(mut t, [0u32], [turn]) == 0
+        assert rows(t, 1u32).len() == 0
+        assert filter(mut t, [2u32, 1u32]) == 3
+        assert rows(t, 0u32) == [1u32, 3u32, 4u32]
+        assert sort(mut t, [0u32], [turn]) == 3
+        assert rows(t, 1u32) == (if turn == 0u32 { [1u32, 3u32, 4u32] } else { [4u32, 3u32, 1u32] })
+        assert filter(mut t, [3u32]) == 1
+        assert rows(t, 0u32) == [0u32]
+        assert sort(mut t, [0u32], [turn]) == 1
+        assert rows(t, 1u32) == [0u32]
+        assert filter(mut t, [1u32, 3u32]) == 0
+        assert rows(t, 0u32).len() == 0
+        // Without marks all rows are back.
+        assert filter(mut t, []) == 5
+        assert sort(mut t, [0u32], [turn]) == 5
+    }
+}
+
+test "a table without rows has none that pass, sorted or not" {
+    let t = new_table(0u32)
+    assert rank_numbers(mut t, 0u32, [], []) == 0
+    assert mark_set(mut t, 0u32, [], 0u32) == 0
+    for turn: u32 in 0u32..2u32 {
+        assert filter(mut t, [0u32]) == 0
+        assert rows(t, 0u32).len() == 0
+        assert sort(mut t, [0u32], [turn]) == 0
+        assert rows(t, 1u32).len() == 0
+    }
+}
+
+test "a filter keeps the saved order, so the same sort does not combine again" {
+    let t = new_table(3u32)
+    assert rank_numbers(mut t, 0u32, [3.0, 2.0, 1.0], []) == 3
+    assert sort(mut t, [0u32], [0u32]) == 3
+    // Swapped by hand: a sort that combined again would undo it.
+    t.order[0] = 1u32
+    t.order[1] = 2u32
+    assert mark_set(mut t, 0u32, [1u8, 1u8, 0u8], 0u32) == 0
+    assert filter(mut t, [0u32]) == 2
+    assert sort(mut t, [0u32], [0u32]) == 2
+    assert rows(t, 1u32) == [1u32, 0u32]
+}
+
+test "a slot or mark of 65536 or more is refused" {
+    let t = new_table(1u32)
+    let bytes: [u8] = "a"
+    assert set_text(mut t, 0u32, bytes, [0u32, 1u32], 0u32) == 0
+    assert set_text(mut t, 65535u32, bytes, [0u32, 1u32], 0u32) == 0
+    assert set_text(mut t, 65536u32, bytes, [0u32, 1u32], 0u32) == NOT_FOUND
+    assert rank_numbers(mut t, 65536u32, [1.0], []) == NOT_FOUND
+    assert rank_text(mut t, 65536u32, 0u32, 0u32, []) == NOT_FOUND
+    assert rank_set(mut t, 65536u32, [0u32], 1u32) == NOT_FOUND
+    assert mark_set(mut t, 65536u32, [1u8], 0u32) == NOT_FOUND
+    assert mark_find(mut t, 65536u32, 0u32, bytes, 0u32) == NOT_FOUND
+    assert t.texts.len() == 65536 && t.ranks.len() == 0 && t.marks.len() == 0
+}
+
+test "every byte is copied right, wherever it is in a text of any length" {
+    let bytes = Vec.filled(300u64, 0u8)
+    for i: u64 in 0..300 { bytes[i] = ((i * 7) & 0xff).to_u8() }
+    for fold in [false, true] {
+        for n: u64 in 0..300 {
+            let copy = Vec.filled(n, 0u8)
+            copy_bytes(bytes[0..n], mut copy, fold)
+            for i: u64 in 0..n {
+                let c = bytes[i]
+                let wanted = if c == 0xeeu8 { 0xf8u8 } else if c == 0xefu8 { 0xf9u8 } else if fold && c >= 65u8 && c <= 90u8 { c + 32u8 } else { c }
+                assert copy[i] == wanted
+            }
+        }
+    }
+}

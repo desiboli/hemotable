@@ -1,6 +1,6 @@
-# Blood table: design
+# hemotable: design
 
-Status: approved by Anarki on 2026-12-29. "hemotable" is a working name.
+Status: approved by Anarki on 2026-12-29. The name was decided on 2026-12-30.
 
 ## 1. What we are making, and why
 
@@ -39,7 +39,7 @@ The point is to outperform TanStack Table and prove it. A feature that works but
 - **Blood is pre-alpha** and promises no compatibility before 1.0. We pin 0.0.26 and upgrade on purpose. The built engine is committed, so users never need Blood. CI does: it runs the native tests and checks that the committed engine matches its source.
 - **Clang 23.1.8 or later for release builds.** Blood warns that 23.1.6 can produce wrong code at our optimization level. The spike's engine came out byte-identical with both, so its results stand.
 - **WebAssembly on a page with a strict Content Security Policy** needs `'wasm-unsafe-eval'` in `script-src`. This is new for TanStack users and goes near the top of the docs.
-- **The first render must have rows,** so the engine starts synchronously. That means embedding it in the JavaScript as base64. The spike's engine is 11.8 KB compressed (Brotli) and 17.0 KB once embedded.
+- **The first render must have rows,** so the engine starts synchronously. That means embedding it in the JavaScript as text. The spike's engine is 11.8 KB compressed (Brotli) and 12.0 KB once embedded.
 - **TanStack Table is MIT licensed.** Its notice stays with everything copied or translated from it, including its benchmark scenarios.
 
 ## 4. Approaches considered
@@ -128,7 +128,7 @@ JavaScript runs the stages one by one, so it can step in between them to call cu
 Rules for every call:
 
 - Only integers, handles and flat arrays cross. The engine has no imports, so Blood cannot call JavaScript.
-- An expected failure, such as running out of memory, returns a negative number.
+- An expected failure, such as a column with the wrong number of rows, returns a negative number. Running out of memory inside a call is not one: the allocation traps, and the table starts again with a new engine, as after any other crash.
 - A visible row is one 32-bit number. The top bit marks a group row, which caps a table at 2^31 rows.
 
 ### When something changes
@@ -179,7 +179,7 @@ The reference is TanStack Table 9.3.8. The rules that are easy to get wrong:
 - **Ties** keep data order in both directions. `desc` reverses the comparison and not the tie-break.
 - **`undefined`** follows `sortUndefined`. The default puts it last, and first when descending. `'first'` and `'last'` ignore direction.
 - **`NaN`** sorts last ascending. `-0` equals `0`.
-- **Pairs TanStack contradicts itself on.** Its basic comparison answers "smaller" both ways round for `null` against 0, text against a number, `true` against 1, and two equal dates sorted with `basic`. The outcome then depends on the browser's sort, so no exact match exists. We treat `null` as 0, `true` as 1 and such pairs as ties. The docs list them and the comparison tests avoid them.
+- **Pairs TanStack contradicts itself on.** Its basic comparison answers "smaller" both ways round for `null` against 0, text against a number, `true` against 1, and two equal dates sorted with `basic`. The outcome then depends on the browser's sort, so no exact match exists. In a column without text, `null`, `false` and 0 tie, `true` and 1 tie, and two dates of the same time tie. Text next to anything else has no fixed order, as in TanStack, and the other pairs in such a column have none either. The docs list them and the comparison tests avoid them.
 - **Text** compares by UTF-16 unit, as JavaScript does. UTF-8 differs only for characters such as emoji against U+E000 to U+FFFF. Raising the two lead bytes of that range fixes it, with the marker that natural sorting puts before numbers moved above them. 400 mixed-script sorts all matched. Without the raised bytes, 282 of them did not. Text containing half of a surrogate pair uses the ranks path.
 - **Automatic sort functions** are chosen from the first 10 filtered rows, as in TanStack.
 - **Totals** add in data order, and an outer group adds its inner groups' totals. Any other order changes the last digits of a sum, so this loop must not be vectorized.
@@ -229,7 +229,7 @@ TanStack's times are at each scenario's largest size on the spike's machine.
 | Open and close a 1,000-row table 250 times | 137 ms | Faster | Opening one such table took 0.11 ms against 1.18 ms (`small.json`) |
 | Server-side list, wide table, many small tables | 8 to 16 ms | Depends on our JavaScript | Not measured. Blood has little or nothing to do here |
 
-We expect to lose on **download size** for simple tables. TanStack's sorting, filtering and paging come to 13.4 KB. Our budget for everything is 40 KB, against 28.1 KB for all of TanStack (all Brotli).
+We expect to lose on **download size** for simple tables. TanStack's sorting, filtering and paging come to 13.4 KB. Our budget for everything is 50 KB, against 28.1 KB for all of TanStack (all Brotli). It was 40 KB until step 1 was built. Step 1 takes 31.3 KB, and what steps 2 and 3 add costs TanStack up to 15.5 KB. Until then a check holds each step to its own limit, which is 33 KB for step 1.
 
 ## 9. Testing
 
@@ -273,13 +273,13 @@ Each step ends with a check. If one fails, we stop and revisit the design.
 
 ## 13. Left to the builder
 
-Exact names and signatures of engine calls, how a query is encoded, file layout inside packages, cache details, how much work grouping does up front, the build tool, and a denser way to embed the engine than base64.
+Exact names and signatures of engine calls, how a query is encoded, file layout inside packages, cache details, how much work grouping does up front, and the build tool.
 
-## 14. For Anarki to decide
-
-1. **The name.** `hemotable` and `hemo-table` were both unregistered on npm on 2026-12-29. Nothing before step 4 depends on it.
+## 14. Decided by Anarki
 
 Decided on 2026-12-29: launch with React and plain JavaScript only.
+
+Decided on 2026-12-30: the name is `hemotable`, which was unregistered on npm that day. The download may take up to 50 KB. The first version is 0.1.0. The license is MIT.
 
 ## Evidence
 

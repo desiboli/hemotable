@@ -1,0 +1,104 @@
+namespace hemotable
+
+struct Engine { tables: Vec<Table> }
+
+@export("ht_open")
+pub fn ht_open() -> u64 { std.hot.box_new<Engine>(Engine { tables: [] }) }
+
+@export("ht_close")
+pub fn ht_close(engine: u64) -> bool { std.hot.try_box_drop<Engine>(engine) }
+
+@export("ht_table_new")
+pub fn ht_table_new(engine: u64, rows: u32) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    for i: u64 in 0..e.tables.len() { if !e.tables[i].live { e.tables[i] = new_table(rows); return i.to_i32() } }
+    e.tables.push(new_table(rows))
+    (e.tables.len() - 1).to_i32()
+}
+
+@export("ht_table_drop")
+pub fn ht_table_drop(engine: u64, table: u32) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    e.tables[table.to_u64()] = new_table(0u32)
+    e.tables[table.to_u64()].live = false
+    0
+}
+
+priv fn has(e: Engine, table: u32) -> bool { table.to_u64() < e.tables.len() && e.tables[table.to_u64()].live }
+
+@export("ht_text_set")
+pub fn ht_text_set(engine: u64, table: u32, slot: u32, bytes: [u8], ends: [u32], flags: u32) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    set_text(mut e.tables[table.to_u64()], slot, bytes, ends, flags)
+}
+
+@export("ht_rank_numbers")
+pub fn ht_rank_numbers(engine: u64, table: u32, slot: u32, vals: [f64], missing: [u8]) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    rank_numbers(mut e.tables[table.to_u64()], slot, vals, missing)
+}
+
+@export("ht_rank_text")
+pub fn ht_rank_text(engine: u64, table: u32, slot: u32, text: u32, natural_order: u32, missing: [u8]) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    rank_text(mut e.tables[table.to_u64()], slot, text, natural_order, missing)
+}
+
+@export("ht_mark_find")
+pub fn ht_mark_find(engine: u64, table: u32, mark: u32, text: u32, needle: [u8], join: u32) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    mark_find(mut e.tables[table.to_u64()], mark, text, needle, join)
+}
+
+@export("ht_rank_set")
+pub fn ht_rank_set(engine: u64, table: u32, slot: u32, ranks: [u32], distinct: u32) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    rank_set(mut e.tables[table.to_u64()], slot, ranks, distinct)
+}
+
+@export("ht_mark_set")
+pub fn ht_mark_set(engine: u64, table: u32, mark: u32, pass: [u8], join: u32) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    mark_set(mut e.tables[table.to_u64()], mark, pass, join)
+}
+
+@export("ht_filter")
+pub fn ht_filter(engine: u64, table: u32, marks: [u32]) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    filter(mut e.tables[table.to_u64()], marks)
+}
+
+@export("ht_sort")
+pub fn ht_sort(engine: u64, table: u32, slots: [u32], flags: [u32]) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    sort(mut e.tables[table.to_u64()], slots, flags)
+}
+
+@export("ht_window")
+pub fn ht_window(engine: u64, table: u32, stage: u32, start: u32, mut out: [u32]) -> i32 {
+    let .Some(e) = std.hot.try_box_take<Engine>(engine) else { return NOT_FOUND }
+    defer { std.hot.box_put<Engine>(engine, move e) }
+    if !has(e, table) { return NOT_FOUND }
+    window(e.tables[table.to_u64()], stage, start, mut out)
+}
+
+pub fn root() -> u32 { 0x4854u32 }
