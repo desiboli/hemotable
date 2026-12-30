@@ -2,7 +2,11 @@
 
 A headless table library for the web, with the names and answers of [TanStack Table](https://tanstack.com/table/latest) v9 and an engine of its own. The engine sorts, searches and filters. It is written in [Blood](https://blood-lang.org/), compiled to WebAssembly and embedded in the package, which has no dependencies.
 
-It is not a drop-in replacement: see [what comes later](#what-works-so-far) and [the differences](#differences-from-tanstack-table-938). The package is not on npm yet.
+It is not a drop-in replacement: see [what comes later](#what-works-so-far) and [the differences](#differences-from-tanstack-table-938).
+
+```sh
+npm install hemotable
+```
 
 ```js
 import { constructTable } from 'hemotable'
