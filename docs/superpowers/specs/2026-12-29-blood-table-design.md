@@ -275,13 +275,11 @@ Each step ends with a check. If one fails, we stop and revisit the design.
 
 Exact names and signatures of engine calls, how a query is encoded, file layout inside packages, cache details, how much work grouping does up front, and the build tool.
 
-## 14. For Anarki to decide
-
-1. **The license** of the project.
+## 14. Decided by Anarki
 
 Decided on 2026-12-29: launch with React and plain JavaScript only.
 
-Decided on 2026-12-30: the name is `hemotable`, which was unregistered on npm that day. The download may take up to 50 KB. The first version is 0.1.0.
+Decided on 2026-12-30: the name is `hemotable`, which was unregistered on npm that day. The download may take up to 50 KB. The first version is 0.1.0. The license is MIT.
 
 ## Evidence
 

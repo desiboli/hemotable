@@ -2,6 +2,7 @@
   "name": "hemotable",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A headless table library with TanStack Table's names and answers, and an engine in Blood",
   "repository": {
     "type": "git",

@@ -125,4 +125,4 @@ The [results page](https://github.com/desiboli/hemotable/blob/main/bench/out/ste
 
 ## License
 
-The package has no license of its own yet. Files that were translated from TanStack Table say so in their first line, and [its MIT license](LICENSE-TANSTACK) comes with the package. So does [Blood's](LICENSE-BLOOD), also MIT, because the engine contains parts of Blood's runtime and standard library.
+[MIT](LICENSE). Files that were translated from TanStack Table say so in their first line, and [its MIT license](LICENSE-TANSTACK) comes with the package. So does [Blood's](LICENSE-BLOOD), also MIT, because the engine contains parts of Blood's runtime and standard library.
