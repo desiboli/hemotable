@@ -1,6 +1,7 @@
 // Raises the version, or releases the one that is on main. README.md says when to do which, under "Versions".
 //   node release.mts patch|minor|major    writes the next version into every file that names it. Commit that with the change.
-//   node release.mts publish              checks main, then makes the tag and the release on GitHub. It does not publish to npm.
+//   node release.mts publish              checks main, then makes the tag and the release on GitHub
+//   node release.mts npm                  publishes to npm what was tagged on GitHub
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -27,7 +28,7 @@ export function finish(changelog: string, version: string, date: string): string
 function main(command: string | undefined): void {
   const root = import.meta.dirname, read = (file: string) => readFileSync(path.join(root, file), 'utf8')
   const run = (program: string, ...args: Array<string>) => execFileSync(program, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim()
-  const { version } = JSON.parse(read('table/package.json')) as { version: string }, step = steps.find((name) => name === command)
+  const { version } = JSON.parse(read('table/package.json')) as { version: string }, step = steps.find((name) => name === command), tag = `v${version}`
 
   if (step) {
     const next = raise(version, step)
@@ -51,7 +52,7 @@ function main(command: string | undefined): void {
     for (const [file, text] of changed) writeFileSync(path.join(root, file), text)
     console.log(`${version} → ${next}. Commit this, and run "node release.mts publish" once it is on main.`)
   } else if (command === 'publish') {
-    const tag = `v${version}`, changelog = read('CHANGELOG.md')
+    const changelog = read('CHANGELOG.md')
     if (run('git', 'branch', '--show-current') !== 'main' || run('git', 'status', '--porcelain')) throw new Error('Releases are made from main, with nothing left to commit.')
     run('git', 'fetch', '--quiet', 'origin', 'main')
     const commit = run('git', 'rev-parse', 'HEAD')
@@ -61,7 +62,12 @@ function main(command: string | undefined): void {
     if (!notes(changelog, version)) throw new Error(`CHANGELOG.md says nothing about ${version}.`)
     execFileSync('sh', ['check.sh'], { cwd: root, stdio: 'inherit' })
     console.log(run('gh', 'release', 'create', tag, '--target', commit, '--title', `hemotable ${version}`, '--notes', notes(changelog, version)))
-  } else throw new Error('Usage: node release.mts patch|minor|major|publish')
+  } else if (command === 'npm') {
+    const [released] = run('git', 'ls-remote', '--tags', 'origin', `refs/tags/${tag}`).split('\t')
+    if (!released) throw new Error(`${tag} is not on GitHub yet. Run "node release.mts publish" first.`)
+    if (released !== run('git', 'rev-parse', 'HEAD') || run('git', 'status', '--porcelain')) throw new Error(`Run "git checkout ${tag}" first, with nothing left to commit. npm gets exactly what was released.`)
+    execFileSync('npm', ['publish'], { cwd: path.join(root, 'table'), stdio: 'inherit' })
+  } else throw new Error('Usage: node release.mts patch|minor|major|publish|npm')
 }
 
 if (import.meta.main) {

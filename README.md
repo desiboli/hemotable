@@ -4,7 +4,11 @@
 
 A rebuild of [TanStack Table](https://tanstack.com/table/latest) with its data engine in [Blood](https://blood-lang.org/), compiled to WebAssembly.
 
-**Status: step 1 of 5 is built.** A table opens, sorts, filters, searches and pages with TanStack 9.3.8's answers. Grouping, nested rows, selection, column features, headers and React are not there yet. It is not on npm yet.
+**Status: step 1 of 5 is built.** A table opens, sorts, filters, searches and pages with TanStack 9.3.8's answers. Grouping, nested rows, selection, column features, headers and React are not there yet.
+
+```sh
+npm install hemotable
+```
 
 - [How to use it, and how it differs from TanStack](table/README.md)
 - [How fast it is, with the cases that we lose](bench/out/step-1/README.md)
@@ -73,7 +77,8 @@ To release a version:
 
 1. Write what is new under "Unreleased" in [`CHANGELOG.md`](CHANGELOG.md), in the pull request that brings it.
 2. Run `node release.mts minor`, or `patch` or `major`, and commit. It writes the new version into the changelog, the package and its `version`, and a test checks that they agree. Update the table above and the status at the top yourself.
-3. Once that is merged, run `node release.mts publish` on `main`. It runs `check.sh`, then makes the tag and the release on GitHub with that part of the changelog. It needs the [setup](#setup) and [`gh`](https://cli.github.com/), logged in. It does not publish to npm.
+3. Once that is merged, run `node release.mts publish` on `main`. It runs `check.sh`, then makes the tag and the release on GitHub with that part of the changelog. It needs the [setup](#setup) and [`gh`](https://cli.github.com/), logged in.
+4. Run `npm login` once, then `node release.mts npm`. It publishes exactly what was tagged on GitHub, and npm asks for your second factor.
 
 ## License
 

@@ -1,7 +1,6 @@
 {
   "name": "hemotable",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.1",
   "license": "MIT",
   "description": "A headless table library with TanStack Table's names and answers, and an engine in Blood",
   "repository": {
@@ -9,6 +8,20 @@
     "url": "git+https://github.com/desiboli/hemotable.git",
     "directory": "table"
   },
+  "homepage": "https://github.com/desiboli/hemotable#readme",
+  "bugs": "https://github.com/desiboli/hemotable/issues",
+  "author": "Anarki (https://anarki.dev)",
+  "keywords": [
+    "table",
+    "datagrid",
+    "headless",
+    "sorting",
+    "filtering",
+    "pagination",
+    "tanstack-table",
+    "webassembly",
+    "blood"
+  ],
   "type": "module",
   "sideEffects": false,
   "exports": {

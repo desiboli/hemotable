@@ -4,6 +4,10 @@ What is new in each version of hemotable. [README.md](README.md#versions) says h
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-30
+
+The same code as 0.1.0, now installable with `npm install hemotable`.
+
 ## 0.1.0 - 2026-12-30
 
 The first version. It covers step 1 of 5: a table opens, sorts, filters, searches and pages with the answers of TanStack Table 9.3.8.
