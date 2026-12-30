@@ -14,7 +14,7 @@ This folder is a copy of `benchmarks/` from [TanStack Table](https://github.com/
 | `src/gate.ts` | Fails if we take more than 1.2 times as long as the prototype in `../spike` |
 | `src/cold-start.ts` | The first table of a new page, with the engine's start, twice |
 | `src/kept-table.ts` | What the harness's forced garbage collections cost each side |
-| `src/size.ts` | The download size of both, measured as in `src/bundle-size.ts`. Fails if ours is over 40 KB (40,000 bytes) |
+| `src/size.ts` | The download size of both, measured as in `src/bundle-size.ts`. Fails if ours is over 33 KB (33,000 bytes) |
 | `src/summary.ts` | Decides who is faster, and puts results in tables |
 | `src/readme.ts` | Writes the results page from the measured files |
 | `src/measure.ts` | `npm run measure`: takes every measurement in order, then writes the page. It stops at the first step that fails |

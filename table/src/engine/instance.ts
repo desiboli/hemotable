@@ -34,9 +34,15 @@ let module: WebAssembly.Module | undefined
 export let running: Engine | undefined
 
 function compile() {
-  const text = atob(wasm), bytes = new Uint8Array(text.length)
-  for (let i = 0; i < bytes.length; i++) bytes[i] = text.charCodeAt(i)
-  try { return new WebAssembly.Module(bytes) } catch (cause) {
+  // toolchain/embed.mjs describes the text.
+  const bytes = new Uint8Array(wasm.length)
+  let length = 0
+  for (let i = 0; i < wasm.length; i++) {
+    let code = wasm.charCodeAt(i)
+    if (code > 98) code = (code - 98) * 64 + wasm.charCodeAt(++i)
+    bytes[length++] = code - 35
+  }
+  try { return new WebAssembly.Module(bytes.subarray(0, length)) } catch (cause) {
     throw new Error("The table engine could not be compiled. If this page has a Content Security Policy, add 'wasm-unsafe-eval' to script-src.", { cause })
   }
 }

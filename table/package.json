@@ -1,7 +1,13 @@
 {
   "name": "hemotable",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "A headless table library with TanStack Table's names and answers, and an engine in Blood",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/desiboli/hemotable.git",
+    "directory": "table"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {

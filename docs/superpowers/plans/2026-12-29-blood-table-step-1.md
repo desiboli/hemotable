@@ -622,7 +622,7 @@ Paths are under `table/src/`, except in the last line. TanStack has none of thes
 
 ### For step 2
 
-- **The size budget.** Step 1 takes 37.2 KB of the 40 KB, so 2.8 KB are left. In TanStack, everything takes 28.8 KB, and sorting, filtering and paging 13.3 KB, so what steps 2 and 3 add costs it up to 15.5 KB. Storing the engine as one character per byte and not as base64 would save about 5.8 KB, but then the script must be served as UTF-8.
+- **The size budget.** Step 1 takes 31.3 KB, after a denser way to store the engine saved 5.9 KB. What steps 2 and 3 add costs TanStack up to 15.5 KB, so the finished table may take 50 KB (decided on 2026-12-30). `bench/src/size.ts` holds step 1 to 33 KB, and each step raises that on purpose.
 - **`row.index` is also the engine's row number,** which it cannot be with `getSubRows`, where it counts among the rows of one parent. It is used so in `place` (`pipeline.ts`), in `TableRow` and `resultsOf` (`rows.ts`), and in `compared` and `comparison` (`engineCopy.ts`).
 - **A visible row is taken to be a data row** in `Stage` (`pipeline.ts`) and `source.rows(numbers)` (`rows.ts`). Group rows are not.
 - **Not every `on…Change` gets a function.** For row selection and expanding, and in step 3 for column sizing, column resizing and cell selection, TanStack's setters hand on what the caller gave, as they do for the global filter. `setState` (`state.ts`) always hands on a function.

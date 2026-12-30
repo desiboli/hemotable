@@ -1,8 +1,8 @@
-# Blood table
+# hemotable
 
 A headless table library for the web, with the names and answers of [TanStack Table](https://tanstack.com/table/latest) v9 and an engine of its own. The engine sorts, searches and filters. It is written in [Blood](https://blood-lang.org/), compiled to WebAssembly and embedded in the package, which has no dependencies.
 
-It is not a drop-in replacement: see [what comes later](#what-works-so-far) and [the differences](#differences-from-tanstack-table-938). `hemotable` is a working name, and the package is not published.
+It is not a drop-in replacement: see [what comes later](#what-works-so-far) and [the differences](#differences-from-tanstack-table-938). The package is not on npm yet.
 
 ```js
 import { constructTable } from 'hemotable'
@@ -79,7 +79,7 @@ Some things are not there yet and cannot throw an error for you:
 - **There is no `features` option.** Every feature is always on. Leave out the row model factories, such as `createSortedRowModel()`, and put `sortFns` and `filterFns` straight into the table's options. Types have no features parameter either: declare `TableMeta`, `ColumnMeta`, `SortFns`, `FilterFns` and `FilterMeta` with `declare module`.
 - **Pages are on only when `pagination` is in `state` or `initialState`**, or once you call a page method such as `setPageSize`. Otherwise `getRowModel()` returns every row. TanStack shows 10 rows a page as soon as its feature is registered.
 - **`features`, `atoms` and `mergeOptions` throw an error** that says what to use instead. Read the settings from `table.store.state`, and follow them with `table.store.subscribe(fn)`. There is no `table.atoms`, `table.baseAtoms`, `table.optionsStore` or `table.store.get()`.
-- **The package exports only `constructTable`, `createColumnHelper`, the sort and filter functions with `constructSortFn` and `constructFilterFn`, and types.** An import of anything else fails, also of `tableOptions` (write a plain object) and `functionalUpdate` (write `typeof updater === 'function' ? updater(old) : updater`). There are no subpaths, such as `/flex-render` and `/static-functions`.
+- **The package exports only `constructTable`, `createColumnHelper`, the sort and filter functions with `constructSortFn` and `constructFilterFn`, its own `version`, and types.** An import of anything else fails, also of `tableOptions` (write a plain object) and `functionalUpdate` (write `typeof updater === 'function' ? updater(old) : updater`). There are no subpaths, such as `/flex-render` and `/static-functions`.
 - **`globalFilterFn: undefined` and `getColumnCanGlobalFilter: undefined` mean "not given".** In TanStack the first turns the search off and the second lets it look in every column.
 - **An unknown name of a sort or filter function gives no warning in the console.** As in TanStack, it sorts like `basic`, or filters nothing.
 
@@ -121,7 +121,7 @@ You rarely need it. On a server the memory goes at the end of the task, and in a
 
 ## Speed and size
 
-The results page, in the repository under `bench/out/step-1`, compares both libraries on TanStack's own benchmark, with the cases that we lose and what each count leaves out. The download is at most 40 KB with Brotli, whatever you import. TanStack is smaller if you sort, filter and paginate only.
+The [results page](https://github.com/desiboli/hemotable/blob/main/bench/out/step-1/README.md) compares both libraries on TanStack's own benchmark, with the cases that we lose and what each count leaves out. The download is at most 33 KB with Brotli, whatever you import, and will grow to at most 50 KB as features are added. TanStack is smaller if you sort, filter and paginate only.
 
 ## License
 

@@ -8,7 +8,8 @@ import { tableVersion } from './browser.ts'
 import { measureBundleSizes } from './bundle-size.ts'
 import { getVersions } from './versions.ts'
 
-const LIMIT = 40_000
+/** Step 1 and a little room. Every step raises it on purpose, up to 50,000 for the finished table (design, section 8). */
+const LIMIT = 33_000
 const bundle = await rolldown({ input: path.resolve(import.meta.dirname, '../../table/src/index.ts'), transform: { define: { 'process.env.NODE_ENV': '"production"' } } })
 const { output } = await bundle.generate({ format: 'esm', minify: true })
 await bundle.close()

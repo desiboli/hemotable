@@ -1,11 +1,14 @@
-# Blood table (working name: hemotable)
+# hemotable
+
+[![Version](https://img.shields.io/github/package-json/v/desiboli/hemotable?filename=table%2Fpackage.json&label=version)](CHANGELOG.md)
 
 A rebuild of [TanStack Table](https://tanstack.com/table/latest) with its data engine in [Blood](https://blood-lang.org/), compiled to WebAssembly.
 
-**Status: step 1 of 5 is built.** A table opens, sorts, filters, searches and pages with TanStack 9.3.8's answers. Grouping, nested rows, selection, column features, headers and React are not there yet. Nothing is published, and the project has no license of its own yet.
+**Status: step 1 of 5 is built.** A table opens, sorts, filters, searches and pages with TanStack 9.3.8's answers. Grouping, nested rows, selection, column features, headers and React are not there yet. It is not on npm yet, and the project has no license of its own yet.
 
 - [How to use it, and how it differs from TanStack](table/README.md)
 - [How fast it is, with the cases that we lose](bench/out/step-1/README.md)
+- [What is new in each version](CHANGELOG.md)
 - [The design](docs/superpowers/specs/2026-12-29-blood-table-design.md) and [the plan for step 1](docs/superpowers/plans/2026-12-29-blood-table-step-1.md)
 
 | Folder | What is in it |
@@ -36,7 +39,7 @@ Nothing is installed system-wide except LLVM and Playwright's Chromium. Blood's 
 sh check.sh
 ```
 
-Runs every test and type check, builds the package, and checks that the committed engine matches its source and that the download stays under 40 KB. It takes about 12 seconds, prints the output of what fails, and then exits with 1.
+Runs every test and type check, builds the package, and checks that the committed engine matches its source and that the download stays under 33 KB. It takes about 12 seconds, prints the output of what fails, and then exits with 1.
 
 Speed is separate, because it needs an idle machine:
 
@@ -51,3 +54,23 @@ npm run measure            # measures everything again and writes the results pa
 Edit `engine/src/`, then run `sh toolchain/build-engine.sh`. It writes `table/src/engine/wasm.ts`, which is committed, so nobody needs Blood to use the package.
 
 To try the package as a user gets it, run `npm pack` in `table/`.
+
+## Versions
+
+hemotable uses [semantic versioning](https://semver.org/). Until 1.0.0, a new minor version may break code that uses it, and a patch only fixes things.
+
+| Version | What it brings |
+|---|---|
+| **0.1.0** | Step 1: open, sort, filter, search and page |
+| 0.2.0 | Step 2: groups, totals, facets, nested rows, expanding and row selection |
+| 0.3.0 | Step 3: headers, and hiding, ordering, pinning and sizing columns |
+| 0.4.0 | Step 4: React |
+| 1.0.0 | Step 5: all 71 of TanStack's benchmarks, in three browsers |
+
+An app can show the version it runs with `import { version } from 'hemotable'`.
+
+To release a version:
+
+1. Write what is new under "Unreleased" in [`CHANGELOG.md`](CHANGELOG.md), in the pull request that brings it.
+2. Run `node release.mts minor`, or `patch` or `major`, and commit. It writes the new version into every file that names it, and a test checks that they agree.
+3. Once that is merged, run `node release.mts publish` on `main`. It runs `check.sh`, then makes the tag and the release on GitHub with that part of the changelog. It does not publish to npm.
